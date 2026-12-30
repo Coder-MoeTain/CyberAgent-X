@@ -67,10 +67,10 @@ class AIAnalysisAgent:
         payload = response.json()
         content = (payload.get("message") or {}).get("content")
         if not isinstance(content, str):
-            raise ValueError("Ollama returned no message content.")
+            raise TypeError("Ollama returned no message content.")
         parsed = json.loads(content)
         if not isinstance(parsed, dict):
-            raise ValueError("Ollama response must be a JSON object.")
+            raise TypeError("Ollama response must be a JSON object.")
         parsed["provider"] = "ollama"
         parsed["model"] = self.settings.ollama_model
         return AIAnalysis.model_validate(parsed)
