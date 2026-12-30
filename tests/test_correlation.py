@@ -23,14 +23,21 @@ def _auth_event(event_id: str, minute: int):
 
 def test_authentication_failures_correlate_across_separate_batches():
     prefix = uuid4().hex
+    host = "correlation-" + prefix[:10]
+    first_events = [_auth_event(f"{prefix}-a-{i}", i) for i in range(3)]
+    for event in first_events:
+        event["host"] = host
     first = client.post("/api/v1/telemetry/events", json={
-        "events": [_auth_event(f"{prefix}-a-{i}", i) for i in range(3)]
+        "events": first_events
     })
     assert first.status_code == 202
     assert first.json()["alert_count"] == 0
 
+    second_events = [_auth_event(f"{prefix}-b-{i}", i + 3) for i in range(2)]
+    for event in second_events:
+        event["host"] = host
     second = client.post("/api/v1/telemetry/events", json={
-        "events": [_auth_event(f"{prefix}-b-{i}", i + 3) for i in range(2)]
+        "events": second_events
     })
     assert second.status_code == 202
     alerts = second.json()["alerts"]
