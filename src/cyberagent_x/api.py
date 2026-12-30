@@ -13,6 +13,7 @@ from .agents import Orchestrator
 from .ai import AIAnalysisAgent
 from .auth import read_access, write_access
 from .config import get_settings
+from .detection import TelemetryDetectionEngine
 from .parsers import ImportFormatError, parse_sarif, parse_semgrep, parse_zap
 from .schemas import (
     AssessmentReport,
@@ -20,8 +21,11 @@ from .schemas import (
     ScannerImportRequest,
     SimulationReport,
     SimulationRequest,
+    TelemetryAlert,
+    TelemetryBatchRequest,
+    TelemetryIngestResponse,
 )
-from .security import sanitize_findings, sanitize_simulation_events
+from .security import sanitize_findings, sanitize_simulation_events, sanitize_telemetry_events
 from .simulation import ScenarioSimulator
 from .storage import Store
 
@@ -38,6 +42,7 @@ store = Store(settings.database_path)
 orchestrator = Orchestrator()
 ai_agent = AIAnalysisAgent(settings)
 simulator = ScenarioSimulator()
+telemetry_detector = TelemetryDetectionEngine()
 DASHBOARD_FILE = Path(__file__).resolve().parent / "web" / "index.html"
 
 
@@ -153,6 +158,46 @@ def get_simulation(simulation_id: str):
     if report is None:
         raise HTTPException(status_code=404, detail="Simulation not found.")
     return report
+
+
+
+@app.post(
+    "/api/v1/telemetry/events",
+    response_model=TelemetryIngestResponse,
+    status_code=202,
+    dependencies=[Depends(write_access)],
+)
+def ingest_telemetry(request: TelemetryBatchRequest):
+    """Accept normalized events from an authorized collector or integration."""
+    payload_size = len(json.dumps([item.model_dump(mode="json") for item in request.events]).encode("utf-8"))
+    if payload_size > 5 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Telemetry batch exceeds the 5 MiB limit.")
+    safe_events, redaction_count = sanitize_telemetry_events(request.events)
+    inserted, duplicates, accepted_ids = store.ingest_telemetry(
+        [item.model_dump(mode="json") for item in safe_events]
+    )
+    accepted = [item for item in safe_events if item.event_id in set(accepted_ids)]
+    alerts = telemetry_detector.detect(accepted)
+    alert_payloads = [item.model_dump(mode="json") for item in alerts]
+    store.save_telemetry_alerts(alert_payloads)
+    if redaction_count:
+        store.record_system_event("telemetry.secrets_redacted", {"count": redaction_count})
+    return TelemetryIngestResponse(
+        accepted_count=inserted,
+        duplicate_count=duplicates,
+        alert_count=len(alerts),
+        alerts=alerts,
+    )
+
+
+@app.get("/api/v1/telemetry/events", dependencies=[Depends(read_access)])
+def list_telemetry_events(limit: int = Query(default=100, ge=1, le=500)):
+    return store.list_telemetry_events(limit)
+
+
+@app.get("/api/v1/telemetry/alerts", dependencies=[Depends(read_access)])
+def list_telemetry_alerts(limit: int = Query(default=100, ge=1, le=500)):
+    return store.list_telemetry_alerts(limit)
 
 
 @app.get("/api/v1/assessments", response_model=list[AssessmentReport], dependencies=[Depends(read_access)])
