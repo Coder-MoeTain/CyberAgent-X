@@ -14,7 +14,8 @@ class CorrelationEngine:
     @staticmethod
     def _fingerprint(rule_id: str, host: str, actor: str | None, events: list[dict]) -> str:
         bucket = datetime.now(UTC).strftime("%Y%m%d%H")
-        raw = "|".join((rule_id, host, actor or "", bucket))
+        anchor = min(events, key=lambda event: event["timestamp"])["event_id"]
+        raw = "|".join((rule_id, host, actor or "", bucket, anchor))
         return hashlib.sha256(raw.encode()).hexdigest()
 
     @staticmethod
@@ -49,7 +50,7 @@ class CorrelationEngine:
         for (host, actor), group in auth_groups.items():
             if len(group) >= self.auth_failure_threshold:
                 alerts.append(self._alert(
-                    "CX-CORR-AUTH-001", "Correlated authentication failure burst", "high",
+                    "CX-AUTH-001", "Correlated authentication failure burst", "high",
                     host, actor, group,
                     ["Validate the source and account owner.", "Review identity-provider and MFA logs.",
                      "Apply the approved account-protection playbook."],
