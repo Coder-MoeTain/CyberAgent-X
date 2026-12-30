@@ -63,6 +63,7 @@ function showReport(item){
  const stats=document.createElement("div");stats.className="stats";
  Object.entries(item.summary).forEach(([k,v])=>{const d=document.createElement("div");d.className="stat";const b=document.createElement("b");b.textContent=v;const s=document.createElement("span");s.textContent=k;d.append(b,s);stats.append(d)});
  box.append(h,stats);
+ if(item.ai_analysis){const ai=document.createElement("div");ai.className="warning";const title=document.createElement("strong");title.textContent="Local AI review · "+item.ai_analysis.model;const summary=document.createElement("p");summary.textContent=item.ai_analysis.summary;ai.append(title,summary);if(item.ai_analysis.priority_actions?.length){const list=document.createElement("ul");item.ai_analysis.priority_actions.forEach(action=>{const li=document.createElement("li");li.textContent=action;list.append(li)});ai.append(list)}box.append(ai)}
  item.findings.forEach(f=>{const d=document.createElement("div");d.className="item";const title=document.createElement("strong");title.textContent=f.title;const meta=document.createElement("div");meta.className="meta";meta.textContent=[f.source,f.cwe||"No CWE",f.file_path||"No file path"].join(" · ");const level=document.createElement("span");level.className="level";level.textContent=f.risk_level+" · "+f.risk_score+"/10";d.append(title,meta,level);box.append(d)});
 }
 el("import-form").addEventListener("submit",async event=>{

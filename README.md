@@ -8,7 +8,8 @@ The application does not exploit targets, execute imported code, generate malwar
 
 ## Features in v0.3.0
 - Local dashboard for scanner report import and assessment review
-- FastAPI API: health, create/import/list/retrieve assessments
+- FastAPI API: health, create/import/list/retrieve/export assessments
+- Optional local Ollama AI analysis for defensive summaries
 - Deterministic multi-agent pipeline: intake, threat context, risk, response, reporting
 - Semgrep JSON, CodeQL SARIF, and OWASP ZAP JSON import adapters
 - CLI for repeatable report ingestion and JSON export
@@ -35,6 +36,20 @@ Open http://127.0.0.1:8000 for the dashboard or http://127.0.0.1:8000/docs for A
 docker compose up --build -d
 ```
 Open http://127.0.0.1:8000. The service is published on loopback only. See [deployment notes](docs/DEPLOYMENT.md).
+
+## Optional local AI analysis (Ollama)
+
+The deterministic agents always run. To add an LLM-generated defensive summary, install Ollama locally, pull a model, and enable the optional loopback-only adapter:
+
+```bash
+ollama pull qwen2.5:7b
+export CYBERAGENT_AI_ENABLED=true
+export CYBERAGENT_OLLAMA_BASE_URL=http://127.0.0.1:11434
+export CYBERAGENT_OLLAMA_MODEL=qwen2.5:7b
+uvicorn cyberagent_x.api:app --reload
+```
+
+AI output is supplemental and never changes deterministic risk scores. The adapter only permits a loopback Ollama host, uses structured JSON output, and treats imported evidence as untrusted data. If Ollama is unavailable or returns invalid output, the assessment still completes and records an AI failure event. See [AI integration notes](docs/AI_INTEGRATION.md).
 
 ## Import scanner output with CLI
 ```bash
