@@ -195,6 +195,14 @@ class TelemetryBatchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     events: list[TelemetryEventInput] = Field(min_length=1, max_length=500)
 
+    @field_validator("events")
+    @classmethod
+    def require_unique_event_ids(cls, value: list[TelemetryEventInput]) -> list[TelemetryEventInput]:
+        ids = [event.event_id for event in value]
+        if len(ids) != len(set(ids)):
+            raise ValueError("event_id values must be unique within a batch")
+        return value
+
 
 class TelemetryAlert(BaseModel):
     alert_id: str
