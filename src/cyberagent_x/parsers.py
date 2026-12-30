@@ -6,7 +6,7 @@ from typing import Any
 
 from .schemas import FindingInput
 
-_CWE_RE = re.compile(r"CWE-(\\d{1,5})", re.IGNORECASE)
+_CWE_RE = re.compile(r"CWE-(\d{1,5})", re.IGNORECASE)
 
 
 class ImportFormatError(ValueError):
