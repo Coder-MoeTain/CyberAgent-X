@@ -6,7 +6,7 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from .agents import Orchestrator
 from .config import get_settings
@@ -97,6 +97,18 @@ def import_scanner_report(
 @app.get("/api/v1/assessments", response_model=list[AssessmentReport])
 def list_assessments(limit: int = Query(default=20, ge=1, le=100)):
     return store.list_reports(limit)
+
+
+@app.get("/api/v1/assessments/{assessment_id}/export")
+def export_assessment(assessment_id: str):
+    report = store.get_report(assessment_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="Assessment not found.")
+    filename = f"cyberagent-{assessment_id}.json"
+    return JSONResponse(
+        content=report,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.get("/api/v1/assessments/{assessment_id}", response_model=AssessmentReport)
