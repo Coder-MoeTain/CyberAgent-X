@@ -43,6 +43,9 @@ from .storage import Store
 from .syslog import parse_syslog_lines
 
 settings = get_settings()
+principal_dependency = Depends(write_access)
+incident_status_filter = Query(default=None)
+incident_list_limit = Query(default=100, ge=1, le=500)
 app = FastAPI(
     title="CyberAgent-X API",
     version="0.11.0",
@@ -260,7 +263,7 @@ def ingest_windows_events(request: TelemetryBatchRequest):
     response_model=IncidentRecord,
     status_code=201,
 )
-def create_incident(request: IncidentCreateRequest, principal: Principal | None = Depends(write_access)):
+def create_incident(request: IncidentCreateRequest, principal: Principal | None = principal_dependency):
     if not store.alert_exists(request.alert_id):
         raise HTTPException(status_code=404, detail="Source alert not found.")
     now = datetime.now(UTC).isoformat()
@@ -280,7 +283,7 @@ def create_incident(request: IncidentCreateRequest, principal: Principal | None 
 
 
 @app.get("/api/v1/incidents", response_model=list[IncidentRecord], dependencies=[Depends(read_access)])
-def list_incidents(status_filter: IncidentStatus | None = Query(default=None), limit: int = Query(default=100, ge=1, le=500)):
+def list_incidents(status_filter: IncidentStatus | None = incident_status_filter, limit: int = incident_list_limit):
     return store.list_incidents(status_filter, limit)
 
 
@@ -293,7 +296,7 @@ def get_incident(incident_id: str):
 
 
 @app.patch("/api/v1/incidents/{incident_id}", response_model=IncidentRecord)
-def update_incident(incident_id: str, request: IncidentUpdateRequest, principal: Principal | None = Depends(write_access)):
+def update_incident(incident_id: str, request: IncidentUpdateRequest, principal: Principal | None = principal_dependency):
     current = store.get_incident(incident_id)
     if current is None:
         raise HTTPException(status_code=404, detail="Incident not found.")
@@ -308,9 +311,12 @@ def update_incident(incident_id: str, request: IncidentUpdateRequest, principal:
         "resolved": {"closed", "in_progress"},
         "closed": set(),
     }
-    if "status" in changes and changes["status"] != current["status"]:
-        if changes["status"] not in transitions[current["status"]]:
-            raise HTTPException(status_code=409, detail="Invalid incident status transition.")
+    if (
+        "status" in changes
+        and changes["status"] != current["status"]
+        and changes["status"] not in transitions[current["status"]]
+    ):
+        raise HTTPException(status_code=409, detail="Invalid incident status transition.")
     if changes.get("status") == "resolved" and not changes.get("resolution") and not current.get("resolution"):
         raise HTTPException(status_code=422, detail="A resolution summary is required.")
     result = store.update_incident(
@@ -323,7 +329,7 @@ def update_incident(incident_id: str, request: IncidentUpdateRequest, principal:
 def add_incident_evidence(
     incident_id: str,
     request: EvidenceCreateRequest,
-    principal: Principal | None = Depends(write_access),
+    principal: Principal | None = principal_dependency,
 ):
     if store.get_incident(incident_id) is None:
         raise HTTPException(status_code=404, detail="Incident not found.")
