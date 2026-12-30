@@ -38,3 +38,25 @@ jobs:
           python -c "import glob, zipfile; z=zipfile.ZipFile(glob.glob('dist/*.whl')[0]); assert 'cyberagent_x/web/index.html' in z.namelist()"
       - name: Build Docker image
         run: docker build -t cyberagent-x:ci .
+      - name: Dependency vulnerability audit
+        run: |
+          python -m pip install --upgrade setuptools>=84.1.0
+          python -m pip install pip-audit cyclonedx-bom
+          pip-audit --local --skip-editable --progress-spinner off
+      - name: Generate CycloneDX SBOM
+        run: cyclonedx-py environment --output-format JSON --output-file sbom.json
+      - name: Scan container image for high and critical vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: cyberagent-x:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: cyberagent-x-sbom-python-${{ matrix.python-version }}
+          path: sbom.json
+          if-no-files-found: error

@@ -659,17 +659,9 @@ class Store:
             version_row = self._connection.execute(
                 "SELECT MAX(version) AS version FROM schema_migrations"
             ).fetchone()
-            counts = {
-                "assessments": self._connection.execute("SELECT COUNT(*) FROM assessments").fetchone()[0],
-                "telemetry_events": self._connection.execute("SELECT COUNT(*) FROM telemetry_events").fetchone()[0],
-                "open_incidents": self._connection.execute(
-                    "SELECT COUNT(*) FROM incidents WHERE status NOT IN ('resolved', 'closed')"
-                ).fetchone()[0],
-            }
         return {
             "database_integrity": integrity,
             "schema_version": version_row["version"] if version_row else None,
-            "counts": counts,
             "ready": integrity == "ok",
         }
 
