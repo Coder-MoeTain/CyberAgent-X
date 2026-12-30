@@ -29,8 +29,8 @@ from .schemas import (
 )
 from .security import sanitize_findings, sanitize_simulation_events, sanitize_telemetry_events
 from .simulation import ScenarioSimulator
-from .syslog import parse_syslog_lines
 from .storage import Store
+from .syslog import parse_syslog_lines
 
 settings = get_settings()
 app = FastAPI(
