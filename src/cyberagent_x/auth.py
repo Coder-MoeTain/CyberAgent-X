@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import hmac
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -11,6 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from .config import get_settings
 
 bearer = HTTPBearer(auto_error=False)
+bearer_dependency = Depends(bearer)
 
 
 @dataclass(frozen=True)
@@ -21,7 +22,7 @@ class Principal:
 def require_roles(*allowed_roles: str) -> Callable:
     """Return a dependency that authenticates a bearer token and checks its role."""
     def dependency(
-        credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+        credentials: HTTPAuthorizationCredentials | None = bearer_dependency,
     ) -> Principal | None:
         settings = get_settings()
         if not settings.auth_enabled:
