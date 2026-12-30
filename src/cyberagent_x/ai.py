@@ -23,7 +23,7 @@ class AIAnalysisAgent:
             return None
         compact_findings = [
             {
-                "id": item["id"],
+                "id": item.get("id") or item.get("alert_id") or "unidentified",
                 "title": item["title"],
                 "cwe": item.get("cwe"),
                 "severity": item["severity"],

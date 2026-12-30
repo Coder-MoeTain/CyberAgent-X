@@ -42,7 +42,6 @@ def sanitize_findings(findings):
 
 def sanitize_simulation_events(events):
     """Redact common secrets from synthetic event text before persistence or AI review."""
-    from .security import redact_text
     sanitized = []
     total = 0
     for event in events:

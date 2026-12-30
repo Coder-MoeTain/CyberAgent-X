@@ -143,3 +143,72 @@ def test_scanner_import_finding_limit_is_enforced():
     }
     response = client.post("/api/v1/imports/semgrep", json=payload)
     assert response.status_code == 413
+
+
+
+def test_synthetic_simulation_requires_isolated_authorized_scope():
+    payload = {
+        "project_name": "sim-test",
+        "scenario_name": "fixture",
+        "scope": {"mode": "source_only", "authorized": True},
+        "events": [{
+            "event_id": "EV-1",
+            "timestamp": "2026-12-30T10:00:00Z",
+            "event_type": "auth_failure_burst",
+            "actor": "test-actor",
+            "asset": "test-app",
+            "description": "Synthetic test event",
+        }],
+    }
+    assert client.post("/api/v1/simulations", json=payload).status_code == 422
+    payload["scope"]["mode"] = "isolated_lab"
+    payload["scope"]["authorized"] = False
+    assert client.post("/api/v1/simulations", json=payload).status_code == 403
+
+
+def test_synthetic_simulation_detects_and_correlates_lifecycle():
+    payload = {
+        "project_name": "sim-test",
+        "scenario_name": "fixture",
+        "scope": {"mode": "isolated_lab", "authorized": True},
+        "events": [
+            {
+                "event_id": "EV-1",
+                "timestamp": "2026-12-30T10:00:00Z",
+                "event_type": "auth_failure_burst",
+                "actor": "test-actor",
+                "asset": "test-app",
+                "description": "Repeated authentication failures in synthetic fixture.",
+                "confidence": 0.9,
+            },
+            {
+                "event_id": "EV-2",
+                "timestamp": "2026-12-30T10:02:00Z",
+                "event_type": "suspicious_process_launch",
+                "actor": "test-actor",
+                "asset": "test-app",
+                "description": "Unexpected process event in synthetic fixture.",
+                "confidence": 0.8,
+            },
+            {
+                "event_id": "EV-3",
+                "timestamp": "2026-12-30T10:04:00Z",
+                "event_type": "privilege_change",
+                "actor": "test-actor",
+                "asset": "test-app",
+                "description": "Unexpected role change in synthetic fixture.",
+                "confidence": 0.9,
+            },
+        ],
+    }
+    response = client.post("/api/v1/simulations", json=payload)
+    assert response.status_code == 201
+    report = response.json()
+    assert report["simulated"] is True
+    assert report["event_count"] == 3
+    assert report["alert_count"] == 3
+    assert len(report["correlated_chains"]) == 1
+    assert report["correlated_chains"][0]["stage_count"] == 3
+    fetched = client.get(f"/api/v1/simulations/{report['simulation_id']}")
+    assert fetched.status_code == 200
+    assert fetched.json()["simulation_id"] == report["simulation_id"]

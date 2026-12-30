@@ -1,0 +1,47 @@
+{
+  "project_name": "cyberagent-demo",
+  "scenario_name": "synthetic-web-incident",
+  "scope": {
+    "mode": "isolated_lab",
+    "authorized": true,
+    "target_label": "synthetic-local-fixture"
+  },
+  "events": [
+    {
+      "event_id": "EV-001",
+      "timestamp": "2026-12-30T10:00:00Z",
+      "event_type": "auth_failure_burst",
+      "actor": "synthetic-user-01",
+      "asset": "web-app-01",
+      "description": "Synthetic fixture: repeated authentication failures observed for a test account.",
+      "confidence": 0.92
+    },
+    {
+      "event_id": "EV-002",
+      "timestamp": "2026-12-30T10:02:00Z",
+      "event_type": "suspicious_process_launch",
+      "actor": "synthetic-user-01",
+      "asset": "web-app-01",
+      "description": "Synthetic fixture: endpoint telemetry reports an unexpected process chain.",
+      "confidence": 0.86
+    },
+    {
+      "event_id": "EV-003",
+      "timestamp": "2026-12-30T10:04:00Z",
+      "event_type": "privilege_change",
+      "actor": "synthetic-user-01",
+      "asset": "web-app-01",
+      "description": "Synthetic fixture: a privileged role change occurred outside the test change window.",
+      "confidence": 0.88
+    },
+    {
+      "event_id": "EV-004",
+      "timestamp": "2026-12-30T10:06:00Z",
+      "event_type": "sensitive_file_access",
+      "actor": "synthetic-user-01",
+      "asset": "web-app-01",
+      "description": "Synthetic fixture: unusual access to a protected data directory.",
+      "confidence": 0.74
+    }
+  ]
+}

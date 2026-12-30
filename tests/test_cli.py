@@ -28,3 +28,30 @@ def test_cli_requires_authorization(tmp_path):
     source = tmp_path / "semgrep.json"
     source.write_text('{"results":[]}', encoding="utf-8")
     assert main(["ingest", "--project", "x", "--format", "semgrep", "--input", str(source)]) == 2
+
+
+def test_cli_runs_synthetic_scenario(tmp_path):
+    source = tmp_path / "scenario.json"
+    output = tmp_path / "scenario-report.json"
+    database = tmp_path / "scenario.sqlite"
+    source.write_text(json.dumps({
+        "project_name": "cli-simulation",
+        "scenario_name": "test",
+        "scope": {"mode": "isolated_lab", "authorized": True},
+        "events": [{
+            "event_id": "EV-1",
+            "timestamp": "2026-12-30T10:00:00Z",
+            "event_type": "auth_failure_burst",
+            "actor": "synthetic-user",
+            "asset": "synthetic-app",
+            "description": "Synthetic authentication anomaly",
+        }],
+    }), encoding="utf-8")
+    result = main([
+        "simulate", "--input", str(source), "--output", str(output),
+        "--database", str(database), "--authorized",
+    ])
+    assert result == 0
+    report = json.loads(output.read_text(encoding="utf-8"))
+    assert report["simulated"] is True
+    assert report["alert_count"] == 1
