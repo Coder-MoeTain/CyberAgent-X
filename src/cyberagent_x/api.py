@@ -21,7 +21,6 @@ from .schemas import (
     ScannerImportRequest,
     SimulationReport,
     SimulationRequest,
-    TelemetryAlert,
     TelemetryBatchRequest,
     TelemetryIngestResponse,
 )
@@ -32,7 +31,7 @@ from .storage import Store
 settings = get_settings()
 app = FastAPI(
     title="CyberAgent-X API",
-    version="0.6.0",
+    version="0.7.0",
     description="Authorization-first defensive multi-agent security operations API.",
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -55,7 +54,7 @@ def dashboard():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "cyberagent-x", "version": "0.6.0"}
+    return {"status": "ok", "service": "cyberagent-x", "version": "0.7.0"}
 
 
 def _run_assessment(request: AssessmentRequest) -> AssessmentReport:
