@@ -108,8 +108,20 @@ class Store:
                 "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(2, ?)",
                 (datetime.now(UTC).isoformat(),),
             )
+            columns = {
+                row[1] for row in self._connection.execute("PRAGMA table_info(telemetry_alerts)")
+            }
+            if "fingerprint" not in columns:
+                self._connection.execute("ALTER TABLE telemetry_alerts ADD COLUMN fingerprint TEXT")
+            self._connection.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_telemetry_alert_fingerprint ON telemetry_alerts(fingerprint)"
+            )
             self._connection.execute(
                 "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(3, ?)",
+                (datetime.now(UTC).isoformat(),),
+            )
+            self._connection.execute(
+                "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(4, ?)",
                 (datetime.now(UTC).isoformat(),),
             )
 
@@ -347,18 +359,30 @@ class Store:
         with self._lock, self._connection:
             for alert in alerts:
                 self._connection.execute(
-                    """INSERT INTO telemetry_alerts
+                    """INSERT OR IGNORE INTO telemetry_alerts
                        (alert_id, rule_id, title, severity, host, actor, event_count,
-                        first_seen, last_seen, evidence_json, recommendations_json, status, created_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)""",
+                        first_seen, last_seen, evidence_json, recommendations_json, status, created_at, fingerprint)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)""",
                     (
                         alert["alert_id"], alert["rule_id"], alert["title"], alert["severity"],
                         alert["host"], alert.get("actor"), alert["event_count"],
                         alert["first_seen"], alert["last_seen"],
                         json.dumps(alert["evidence_event_ids"]),
-                        json.dumps(alert["recommendations"]), now,
+                        json.dumps(alert["recommendations"]), now, alert.get("fingerprint"),
                     ),
                 )
+
+    def recent_telemetry_events(self, minutes: int = 15, limit: int = 5000) -> list[dict[str, Any]]:
+        if minutes < 1 or minutes > 1440 or limit < 1 or limit > 20000:
+            raise ValueError("invalid telemetry correlation window or limit")
+        cutoff = (datetime.now(UTC) - timedelta(minutes=minutes)).isoformat()
+        with self._lock:
+            rows = self._connection.execute(
+                """SELECT event_json FROM telemetry_events
+                   WHERE received_at >= ? ORDER BY received_at DESC LIMIT ?""",
+                (cutoff, limit),
+            ).fetchall()
+        return [json.loads(row["event_json"]) for row in rows]
 
     def list_telemetry_events(self, limit: int = 100) -> list[dict[str, Any]]:
         with self._lock:
