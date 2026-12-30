@@ -9,7 +9,7 @@ client = TestClient(app)
 
 
 def test_rfc5424_syslog_parser_extracts_host_and_auth_failure():
-    line = '<auth>1 2026-12-30T10:00:00Z auth-01 sshd 123 ID47 - Failed password for invalid user admin'
+    line = '<34>1 2026-12-30T10:00:00Z auth-01 sshd 123 ID47 - Failed password for invalid user admin'
     event = parse_syslog_lines([line], "syslog-gateway")[0]
     assert event.host == "auth-01"
     assert event.event_type == "authentication_failure"
