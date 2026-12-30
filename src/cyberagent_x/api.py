@@ -112,6 +112,8 @@ def import_scanner_report(
         findings = parser(request.report)
     except (ImportFormatError, ValueError, TypeError, KeyError, AttributeError) as exc:
         raise HTTPException(status_code=422, detail=f"Invalid scanner report: {exc}") from exc
+    if len(findings) > settings.max_findings:
+        raise HTTPException(status_code=413, detail="Finding limit exceeded.")
     return _run_assessment(AssessmentRequest(
         project_name=request.project_name,
         scope=request.scope,

@@ -11,3 +11,8 @@ dist/
 build/
 *.egg-info/
 .DS_Store
+
+# Generated local assessment outputs
+reports/*.json
+reports/*.sqlite
+reports/*.db

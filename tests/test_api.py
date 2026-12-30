@@ -123,3 +123,23 @@ def test_ai_failure_does_not_block_assessment(monkeypatch):
         event["event"] == "ai.analysis.failed"
         for event in response.json()["audit_events"]
     )
+
+
+
+def test_scanner_import_finding_limit_is_enforced():
+    payload = {
+        "project_name": "large-fixture",
+        "scope": {"mode": "evidence_only", "authorized": True},
+        "report": {
+            "results": [
+                {
+                    "check_id": "fixture.rule",
+                    "path": "src/app.py",
+                    "extra": {"severity": "WARNING", "message": "Fixture finding"},
+                }
+                for _ in range(501)
+            ]
+        },
+    }
+    response = client.post("/api/v1/imports/semgrep", json=payload)
+    assert response.status_code == 413
