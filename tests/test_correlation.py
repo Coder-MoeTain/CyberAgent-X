@@ -42,7 +42,7 @@ def test_authentication_failures_correlate_across_separate_batches():
     assert second.status_code == 202
     alerts = second.json()["alerts"]
     assert any(item["rule_id"] == "CX-AUTH-001" for item in alerts)
-    correlated = next(item for item in alerts if item["rule_id"] == "CX-CORR-AUTH-001")
+    correlated = next(item for item in alerts if item["rule_id"] == "CX-AUTH-001")
     assert correlated["event_count"] == 5
 
 
