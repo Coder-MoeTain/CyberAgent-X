@@ -1,4 +1,5 @@
 """Validated API and agent data contracts."""
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -174,11 +175,12 @@ class TelemetryEventInput(BaseModel):
     @field_validator("timestamp")
     @classmethod
     def validate_timestamp(cls, value: str) -> str:
-        from datetime import datetime
         try:
-            datetime.fromisoformat(value.replace("Z", "+00:00"))
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
         except ValueError as exc:
             raise ValueError("timestamp must be ISO-8601") from exc
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError("timestamp must include a timezone offset")
         return value
 
     @field_validator("attributes")
