@@ -4,6 +4,7 @@
 - Added a local browser dashboard for scanner report import and review.
 - Added API import endpoints for Semgrep JSON, CodeQL SARIF, and ZAP JSON.
 - Added downloadable JSON assessment reports.
+- Added best-effort redaction of common credentials from evidence before persistence.
 - Added Docker Compose deployment with loopback-only port publishing.
 - Hardened scanner report parsing and agent configuration.
 

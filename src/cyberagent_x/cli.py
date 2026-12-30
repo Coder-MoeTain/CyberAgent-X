@@ -9,6 +9,7 @@ from uuid import uuid4
 from .agents import Orchestrator
 from .parsers import ImportFormatError, load_findings
 from .schemas import AssessmentReport
+from .security import sanitize_findings
 from .storage import Store
 
 
@@ -42,6 +43,7 @@ def main(argv: list[str] | None = None) -> int:
         findings = load_findings(args.input, args.format)
         if len(findings) > 500:
             raise ImportFormatError("Report contains more than 500 findings; split the report before importing.")
+        findings, redaction_count = sanitize_findings(findings)
         orchestrator = Orchestrator()
         items, summary = orchestrator.execute(findings)
         assessment_id = str(uuid4())
@@ -50,6 +52,12 @@ def main(argv: list[str] | None = None) -> int:
             {"event": "local_report.imported", "timestamp": datetime.now(UTC).isoformat()},
             {"event": "assessment.completed", "timestamp": datetime.now(UTC).isoformat()},
         ]
+        if redaction_count:
+            events.insert(2, {
+                "event": "evidence.secrets_redacted",
+                "timestamp": datetime.now(UTC).isoformat(),
+                "count": str(redaction_count),
+            })
         report = AssessmentReport(
             assessment_id=assessment_id,
             project_name=args.project,

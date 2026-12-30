@@ -12,6 +12,7 @@ from .agents import Orchestrator
 from .config import get_settings
 from .parsers import ImportFormatError, parse_sarif, parse_semgrep, parse_zap
 from .schemas import AssessmentReport, AssessmentRequest, ScannerImportRequest
+from .security import sanitize_findings
 from .storage import Store
 
 app = FastAPI(
@@ -44,11 +45,18 @@ def _run_assessment(request: AssessmentRequest) -> AssessmentReport:
         raise HTTPException(status_code=413, detail="Finding limit exceeded.")
 
     assessment_id = str(uuid4())
+    safe_findings, redaction_count = sanitize_findings(request.findings)
     audit_events = [
         {"event": "assessment.accepted", "timestamp": datetime.now(UTC).isoformat()},
         {"event": "evidence.analysis.started", "timestamp": datetime.now(UTC).isoformat()},
     ]
-    items, summary = orchestrator.execute(request.findings)
+    if redaction_count:
+        audit_events.append({
+            "event": "evidence.secrets_redacted",
+            "timestamp": datetime.now(UTC).isoformat(),
+            "count": str(redaction_count),
+        })
+    items, summary = orchestrator.execute(safe_findings)
     audit_events.append(
         {"event": "assessment.completed", "timestamp": datetime.now(UTC).isoformat()}
     )

@@ -23,7 +23,7 @@ def test_assessment_pipeline_and_persistence():
             "severity": "high",
             "confidence": 0.9,
             "source": "fixture",
-            "evidence": "A local fixture contains a string-built SQL query.",
+            "evidence": "A local fixture contains a string-built SQL query and password=demo-secret.",
             "file_path": "app/db.py",
         }],
     }
@@ -32,6 +32,8 @@ def test_assessment_pipeline_and_persistence():
     report = response.json()
     assert report["finding_count"] == 1
     assert report["findings"][0]["risk_score"] == 7.2
+    assert "demo-secret" not in report["findings"][0]["evidence"]
+    assert any(event["event"] == "evidence.secrets_redacted" for event in report["audit_events"])
     assert report["findings"][0]["risk_level"] == "high"
     assert "Use parameterized queries or prepared statements." in report["findings"][0]["recommendations"]
     fetched = client.get(f"/api/v1/assessments/{report['assessment_id']}")

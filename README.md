@@ -13,7 +13,7 @@ The application does not exploit targets, execute imported code, generate malwar
 - Semgrep JSON, CodeQL SARIF, and OWASP ZAP JSON import adapters
 - CLI for repeatable report ingestion and JSON export
 - SQLite persistence and audit events
-- Input validation, bounded import size, path traversal rejection
+- Input validation, bounded import size, path traversal rejection, and best-effort common-secret redaction
 - Pytest suite and GitHub Actions matrix for Python 3.11/3.12
 
 ## Quick start
