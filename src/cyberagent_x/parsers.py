@@ -16,8 +16,13 @@ class ImportFormatError(ValueError):
 def _cwe(value: Any) -> str | None:
     if isinstance(value, list):
         value = " ".join(str(item) for item in value)
-    match = _CWE_RE.search(str(value or ""))
-    return f"CWE-{match.group(1)}" if match else None
+    raw = str(value or "")
+    match = _CWE_RE.search(raw)
+    if match:
+        return f"CWE-{int(match.group(1))}"
+    if raw.strip().isdigit():
+        return f"CWE-{int(raw.strip())}"
+    return None
 
 
 def _severity(value: Any) -> str:
@@ -33,8 +38,10 @@ def _severity(value: Any) -> str:
 
 def _confidence(value: Any) -> float:
     if isinstance(value, (int, float)):
+        if value in (1, 2, 3):
+            return {1: 0.5, 2: 0.7, 3: 0.9}[int(value)]
         return max(0.0, min(1.0, float(value)))
-    return {"high": 0.9, "medium": 0.7, "low": 0.5}.get(
+    return {"high": 0.9, "medium": 0.7, "low": 0.5, "3": 0.9, "2": 0.7, "1": 0.5}.get(
         str(value or "").lower(), 0.7
     )
 
@@ -77,7 +84,7 @@ def parse_semgrep(data: dict[str, Any]) -> list[FindingInput]:
         line = start.get("line")
         location = f"{path}:{line}" if path and line else str(path or "unknown location")
         findings.append(_finding(
-            str(item.get("check_id") or f"semgrep-{index}"),
+            f"{item.get('check_id') or 'semgrep' }:{index}",
             str(item.get("check_id") or "Semgrep finding"),
             extra.get("severity", "warning"),
             metadata.get("confidence", "medium"),
@@ -114,7 +121,7 @@ def parse_sarif(data: dict[str, Any]) -> list[FindingInput]:
             tags = properties.get("tags") or []
             cwe_value = properties.get("cwe") or tags or rule.get("properties", {}).get("tags", [])
             findings.append(_finding(
-                rule_id, str(message), result.get("level", "warning"),
+                f"{rule_id}:{index}", str(message), result.get("level", "warning"),
                 properties.get("confidence", "medium"), "sarif",
                 f"{path or 'unknown location'}: {message}", cwe_value, uri,
             ))
@@ -138,10 +145,10 @@ def parse_zap(data: dict[str, Any]) -> list[FindingInput]:
                     ) if part
                 )
                 findings.append(_finding(
-                    str(alert.get("pluginid") or f"zap-{site_index}-{alert_index}-{instance_index}"),
+                    f"{alert.get('pluginid') or f'zap-{site_index}-{alert_index}'}:{instance_index}",
                     str(alert.get("alert") or "ZAP passive alert"),
                     alert.get("riskcode", "1"),
-                    "medium",
+                    alert.get("confidence", "medium"),
                     "zap",
                     f"{uri}: {evidence or 'ZAP alert instance.'}",
                     alert.get("cweid"),
