@@ -6,7 +6,7 @@ CyberAgent-X is an authorization-first defensive assessment platform. It imports
 ## Safety boundary
 The application does not exploit targets, execute imported code, generate malware, steal credentials, evade detection, persist on systems, exfiltrate data, or scan arbitrary networks. Scanner execution is performed separately by the operator in an authorized environment; CyberAgent-X imports resulting report files. ZAP reports should come from passive or explicitly authorized isolated-lab assessments.
 
-## Features in v0.11.0
+## Features in v0.12.0
 - Local dashboard for scanner report import and assessment review
 - FastAPI API: health, create/import/list/retrieve/export assessments
 - Optional local Ollama AI analysis for defensive summaries
@@ -25,7 +25,8 @@ The application does not exploit targets, execute imported code, generate malwar
 - Windows Event Log HTTPS forwarder and normalized event API
 - Persistent 15-minute cross-batch correlation for authentication bursts, identity escalation chains, and malware/control-disable combinations
 - Alert fingerprint de-duplication across repeated correlation evaluations
-- Incident case management with controlled status transitions, assignment, resolution, evidence SHA-256, and immutable activity history
+- Incident case management with controlled status transitions, assignment, resolution, evidence SHA-256, and activity history
+- Bounded STIX 2.1 indicator import, IOC matching, and MITRE ATT&CK relationship extraction
 - Telemetry secret redaction and retention across assessments, simulations, events, and alerts
 - Online database backup, integrity verification, restore with pre-restore safety backup, and explicit retention CLI
 - Pytest suite and GitHub Actions matrix for Python 3.11/3.12
@@ -53,6 +54,10 @@ Production mode refuses to start unless authentication is enabled and unique adm
 docker compose up --build -d
 ```
 Open http://127.0.0.1:8000. The service is published on loopback only. See [deployment notes](docs/DEPLOYMENT.md).
+
+## Threat intelligence and MITRE ATT&CK
+
+Import a STIX 2.1 bundle using `POST /api/v1/intel/stix`. The parser currently supports IPv4, domain, and SHA-256 file indicators and extracts MITRE ATT&CK technique IDs from STIX `indicates` relationships. Query imported indicators with `GET /api/v1/intel/indicators`, match recent telemetry using `POST /api/v1/intel/match`, and review matches at `GET /api/v1/intel/matches`. This is an import/matching adapter, not a live TAXII feed client or an authoritative threat verdict. Validate feed provenance, expiry, confidence, and false-positive impact before operational use.
 
 ## Incident and evidence workflow
 

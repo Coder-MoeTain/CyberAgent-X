@@ -167,6 +167,37 @@ class Store:
                 "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(5, ?)",
                 (datetime.now(UTC).isoformat(),),
             )
+            self._connection.execute(
+                """CREATE TABLE IF NOT EXISTS threat_indicators (
+                    indicator_id TEXT PRIMARY KEY,
+                    stix_id TEXT NOT NULL UNIQUE,
+                    indicator_type TEXT NOT NULL,
+                    value TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    severity TEXT NOT NULL,
+                    attack_ids_json TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    valid_until TEXT,
+                    created_at TEXT NOT NULL
+                )"""
+            )
+            self._connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_threat_indicator_value ON threat_indicators(indicator_type, value)"
+            )
+            self._connection.execute(
+                """CREATE TABLE IF NOT EXISTS threat_matches (
+                    match_id TEXT PRIMARY KEY,
+                    indicator_id TEXT NOT NULL REFERENCES threat_indicators(indicator_id),
+                    event_id TEXT NOT NULL,
+                    host TEXT NOT NULL,
+                    matched_at TEXT NOT NULL,
+                    UNIQUE(indicator_id, event_id)
+                )"""
+            )
+            self._connection.execute(
+                "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(6, ?)",
+                (datetime.now(UTC).isoformat(),),
+            )
 
     def record_system_event(self, event: str, details: dict[str, Any] | None = None):
         with self._lock, self._connection:
@@ -554,6 +585,73 @@ class Store:
                 (incident_id,),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def save_threat_indicators(self, indicators: list[dict[str, Any]]) -> int:
+        now = datetime.now(UTC).isoformat()
+        inserted = 0
+        with self._lock, self._connection:
+            for item in indicators:
+                cursor = self._connection.execute(
+                    """INSERT INTO threat_indicators
+                       (indicator_id, stix_id, indicator_type, value, name, severity,
+                        attack_ids_json, source, valid_until, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                       ON CONFLICT(stix_id) DO UPDATE SET
+                        indicator_type=excluded.indicator_type, value=excluded.value,
+                        name=excluded.name, severity=excluded.severity,
+                        attack_ids_json=excluded.attack_ids_json, valid_until=excluded.valid_until""",
+                    (item["indicator_id"], item["stix_id"], item["indicator_type"], item["value"],
+                     item["name"], item["severity"], json.dumps(item["attack_ids"]),
+                     item["source"], item.get("valid_until"), now),
+                )
+                inserted += max(cursor.rowcount, 0)
+            self._connection.execute(
+                "INSERT INTO system_audit_events(event, created_at, details_json) VALUES (?, ?, ?)",
+                ("threat_intel.imported", now, json.dumps({"indicators": len(indicators)})),
+            )
+        return inserted
+
+    def list_threat_indicators(self, limit: int = 2000) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT * FROM threat_indicators ORDER BY created_at DESC LIMIT ?", (limit,)
+            ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["attack_ids"] = json.loads(item.pop("attack_ids_json"))
+            result.append(item)
+        return result
+
+    def save_threat_matches(self, matches: list[dict[str, Any]]) -> int:
+        inserted = 0
+        with self._lock, self._connection:
+            for item in matches:
+                cursor = self._connection.execute(
+                    """INSERT OR IGNORE INTO threat_matches
+                       (match_id, indicator_id, event_id, host, matched_at)
+                       VALUES (?, ?, ?, ?, ?)""",
+                    (item["match_id"], item["indicator_id"], item["event_id"],
+                     item["host"], item["matched_at"]),
+                )
+                inserted += cursor.rowcount
+        return inserted
+
+    def list_threat_matches(self, limit: int = 500) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                """SELECT m.match_id, m.indicator_id, i.indicator_type, i.value AS indicator_value,
+                          m.event_id, m.host, i.severity, i.attack_ids_json, m.matched_at
+                   FROM threat_matches m JOIN threat_indicators i ON i.indicator_id=m.indicator_id
+                   ORDER BY m.matched_at DESC LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["attack_ids"] = json.loads(item.pop("attack_ids_json"))
+            result.append(item)
+        return result
 
     def close(self):
         with self._lock:
