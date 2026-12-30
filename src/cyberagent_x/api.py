@@ -36,10 +36,10 @@ from .schemas import (
     SimulationRequest,
     STIXImportRequest,
     SyslogImportRequest,
-    ThreatIntelImportResponse,
     TelemetryAlert,
     TelemetryBatchRequest,
     TelemetryIngestResponse,
+    ThreatIntelImportResponse,
 )
 from .security import (
     redact_text,
@@ -48,9 +48,9 @@ from .security import (
     sanitize_telemetry_events,
 )
 from .simulation import ScenarioSimulator
-from .threat_intel import match_telemetry_events, parse_stix_bundle
 from .storage import Store
 from .syslog import parse_syslog_lines
+from .threat_intel import match_telemetry_events, parse_stix_bundle
 
 settings = get_settings()
 principal_dependency = Depends(write_access)
