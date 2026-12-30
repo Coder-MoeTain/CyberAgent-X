@@ -6,7 +6,7 @@ CyberAgent-X is an authorization-first defensive assessment platform. It imports
 ## Safety boundary
 The application does not exploit targets, execute imported code, generate malware, steal credentials, evade detection, persist on systems, exfiltrate data, or scan arbitrary networks. Scanner execution is performed separately by the operator in an authorized environment; CyberAgent-X imports resulting report files. ZAP reports should come from passive or explicitly authorized isolated-lab assessments.
 
-## Features in v0.15.0
+## Features in v0.16.0
 - Local dashboard for scanner report import and assessment review
 - FastAPI API: health, create/import/list/retrieve/export assessments
 - Optional local Ollama AI analysis for defensive summaries
@@ -30,6 +30,7 @@ The application does not exploit targets, execute imported code, generate malwar
 - SOC operations dashboard with alert queue, incident case workflow, evidence attachment, and threat-intelligence matching
 - Configurable OIDC SSO with JWT/JWKS verification, issuer/audience checks, MFA authentication-method enforcement, and six fine-grained roles
 - Prometheus request metrics, liveness/readiness probes, database health checks, and hardened read-only container runtime
+- Bounded read-only load probe, deployment security smoke checks, dependency audit, CycloneDX SBOM, and Trivy container scan in CI
 - Telemetry secret redaction and retention across assessments, simulations, events, and alerts
 - Online database backup, integrity verification, restore with pre-restore safety backup, and explicit retention CLI
 - Pytest suite and GitHub Actions matrix for Python 3.11/3.12
@@ -57,6 +58,10 @@ Production mode refuses to start unless authentication is enabled and unique adm
 docker compose up --build -d
 ```
 Open http://127.0.0.1:8000. The service is published on loopback only. See [deployment notes](docs/DEPLOYMENT.md).
+
+## Security assessment and release gates
+
+Run the read-only load probe and security smoke checks from `scripts/`. CI performs dependency vulnerability auditing, SBOM generation, and HIGH/CRITICAL container image scanning. See [Production SOC release readiness](docs/PRODUCTION_READINESS.md) for the external acceptance evidence required before deployment. The current service is not approved for production SOC deployment until those gates are completed.
 
 ## Monitoring and deployment topology
 
