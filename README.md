@@ -16,6 +16,8 @@ The application does not exploit targets, execute imported code, generate malwar
 - CLI for repeatable report ingestion and JSON export
 - SQLite persistence and audit events
 - Input validation, bounded import size, path traversal rejection, and best-effort common-secret redaction
+- Optional development-mode API access and production fail-closed bearer-token RBAC (admin / analyst / viewer)
+- Production mode disables public OpenAPI and ReDoc endpoints
 - Pytest suite and GitHub Actions matrix for Python 3.11/3.12
 
 ## Quick start
@@ -30,6 +32,10 @@ pip install -e ".[dev]"
 uvicorn cyberagent_x.api:app --reload
 ```
 Open http://127.0.0.1:8000 for the dashboard or http://127.0.0.1:8000/docs for API docs.
+
+## Production authentication
+
+Production mode refuses to start unless authentication is enabled and unique admin, analyst, and viewer tokens (each at least 32 characters) are configured. Generate tokens with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Set `CYBERAGENT_ENVIRONMENT=production`, `CYBERAGENT_AUTH_ENABLED=true`, and `CYBERAGENT_API_TOKENS=admin=...;analyst=...;viewer=...` through a protected secret manager or environment file. Send `Authorization: Bearer TOKEN` with API requests. The dashboard accepts a token for the current page session only and does not persist it. See [deployment and operations](docs/DEPLOYMENT.md). Static role tokens are an initial RBAC control, not enterprise SSO/MFA.
 
 ## Run with Docker Compose
 
@@ -108,4 +114,4 @@ GitHub Actions runs lint and tests on Python 3.11 and 3.12, builds a wheel, veri
 
 Secret redaction is best-effort and cannot guarantee removal of every credential format; manually inspect and redact sensitive reports before import.
 
-This is a research and lab platform, not a production SOC product. Do not expose the unauthenticated development API to the public internet. Production use requires authentication, RBAC, secret redaction, migrations, monitoring, retention controls, and a security review.
+This remains a research and lab platform until the production readiness checklist in `docs/DEPLOYMENT.md` is fully satisfied. Authentication and coarse RBAC are now available in production mode, but enterprise identity, tested backup/restore, migrations, monitoring, retention controls, security assessment, and operational drills remain necessary.
