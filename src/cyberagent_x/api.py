@@ -81,7 +81,7 @@ def _run_assessment(request: AssessmentRequest) -> AssessmentReport:
         project_name=request.project_name,
         status="completed",
         scope_mode=request.scope.mode,
-        agents_executed=orchestrator.AGENTS,
+        agents_executed=orchestrator.AGENTS + (["local_ai_analysis"] if ai_analysis else []),
         finding_count=len(items),
         findings=items,
         summary=summary,
