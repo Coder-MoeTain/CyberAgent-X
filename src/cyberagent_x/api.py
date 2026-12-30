@@ -1,6 +1,7 @@
 """FastAPI application."""
 import hashlib
 import json
+import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -273,10 +274,8 @@ def create_incident(request: IncidentCreateRequest, principal: Principal | None 
     }
     try:
         return store.create_incident(incident, principal.role if principal else "local-operator")
-    except Exception as exc:
-        if "UNIQUE constraint failed" in str(exc):
-            raise HTTPException(status_code=409, detail="An incident already exists for this alert.") from exc
-        raise
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=409, detail="An incident already exists for this alert.") from exc
 
 
 @app.get("/api/v1/incidents", response_model=list[IncidentRecord], dependencies=[Depends(read_access)])
