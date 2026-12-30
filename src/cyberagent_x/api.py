@@ -186,7 +186,7 @@ def ingest_telemetry(request: TelemetryBatchRequest):
     recent = store.recent_telemetry_events(minutes=15)
     baseline_alerts = telemetry_detector.detect(accepted)
     baseline_alerts = [item for item in baseline_alerts if item.rule_id != "CX-AUTH-001"]
-    correlated = correlation_engine.correlate(recent)
+    correlated = correlation_engine.correlate(recent, set(accepted_ids))
     alert_payloads = [item.model_dump(mode="json") for item in baseline_alerts] + correlated
     store.save_telemetry_alerts(alert_payloads)
     alerts = baseline_alerts + [
