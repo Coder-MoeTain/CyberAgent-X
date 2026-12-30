@@ -6,7 +6,7 @@ CyberAgent-X is an authorization-first defensive assessment platform. It imports
 ## Safety boundary
 The application does not exploit targets, execute imported code, generate malware, steal credentials, evade detection, persist on systems, exfiltrate data, or scan arbitrary networks. Scanner execution is performed separately by the operator in an authorized environment; CyberAgent-X imports resulting report files. ZAP reports should come from passive or explicitly authorized isolated-lab assessments.
 
-## Features in v0.3.0
+## Features in v0.4.0
 - Local dashboard for scanner report import and assessment review
 - FastAPI API: health, create/import/list/retrieve/export assessments
 - Optional local Ollama AI analysis for defensive summaries

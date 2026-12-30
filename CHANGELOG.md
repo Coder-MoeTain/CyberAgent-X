@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 — Synthetic lifecycle simulation
+- Added data-only synthetic attack lifecycle scenarios with predefined event categories.
+- Added detection labels, risk scoring, and actor/asset stage correlation.
+- Added simulation API, CLI command, SQLite persistence, dashboard workflow, and sample scenario.
+- Added AI narrative analysis support for simulation alerts.
+
 ## 0.3.0 — Dashboard, API imports, and report export
 - Added a local browser dashboard for scanner report import and review.
 - Added API import endpoints for Semgrep JSON, CodeQL SARIF, and ZAP JSON.

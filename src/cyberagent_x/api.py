@@ -26,7 +26,7 @@ from .storage import Store
 
 app = FastAPI(
     title="CyberAgent-X API",
-    version="0.3.0",
+    version="0.4.0",
     description="Authorization-first defensive multi-agent security assessment API.",
 )
 settings = get_settings()
@@ -46,7 +46,7 @@ def dashboard():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "cyberagent-x", "version": "0.3.0"}
+    return {"status": "ok", "service": "cyberagent-x", "version": "0.4.0"}
 
 
 def _run_assessment(request: AssessmentRequest) -> AssessmentReport:
