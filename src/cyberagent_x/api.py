@@ -6,11 +6,12 @@ from typing import Literal
 from uuid import uuid4
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
 
 from .agents import Orchestrator
 from .ai import AIAnalysisAgent
+from .auth import read_access, write_access
 from .config import get_settings
 from .parsers import ImportFormatError, parse_sarif, parse_semgrep, parse_zap
 from .schemas import (
@@ -24,12 +25,15 @@ from .security import sanitize_findings, sanitize_simulation_events
 from .simulation import ScenarioSimulator
 from .storage import Store
 
+settings = get_settings()
 app = FastAPI(
     title="CyberAgent-X API",
-    version="0.4.0",
-    description="Authorization-first defensive multi-agent security assessment API.",
+    version="0.5.0",
+    description="Authorization-first defensive multi-agent security operations API.",
+    docs_url=None if settings.environment == "production" else "/docs",
+    redoc_url=None if settings.environment == "production" else "/redoc",
+    openapi_url=None if settings.environment == "production" else "/openapi.json",
 )
-settings = get_settings()
 store = Store(settings.database_path)
 orchestrator = Orchestrator()
 ai_agent = AIAnalysisAgent(settings)
@@ -37,7 +41,7 @@ simulator = ScenarioSimulator()
 DASHBOARD_FILE = Path(__file__).resolve().parent / "web" / "index.html"
 
 
-@app.get("/", include_in_schema=False)
+@app.get("/", include_in_schema=False, dependencies=[Depends(read_access)])
 def dashboard():
     if not DASHBOARD_FILE.is_file():
         raise HTTPException(status_code=404, detail="Dashboard assets are not installed.")
@@ -46,7 +50,7 @@ def dashboard():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "cyberagent-x", "version": "0.4.0"}
+    return {"status": "ok", "service": "cyberagent-x", "version": "0.5.0"}
 
 
 def _run_assessment(request: AssessmentRequest) -> AssessmentReport:
@@ -54,7 +58,6 @@ def _run_assessment(request: AssessmentRequest) -> AssessmentReport:
         raise HTTPException(status_code=403, detail="An explicitly authorized scope is required.")
     if len(request.findings) > settings.max_findings:
         raise HTTPException(status_code=413, detail="Finding limit exceeded.")
-
     assessment_id = str(uuid4())
     safe_findings, redaction_count = sanitize_findings(request.findings)
     audit_events = [
@@ -62,55 +65,35 @@ def _run_assessment(request: AssessmentRequest) -> AssessmentReport:
         {"event": "evidence.analysis.started", "timestamp": datetime.now(UTC).isoformat()},
     ]
     if redaction_count:
-        audit_events.append({
-            "event": "evidence.secrets_redacted",
-            "timestamp": datetime.now(UTC).isoformat(),
-            "count": str(redaction_count),
-        })
+        audit_events.append({"event": "evidence.secrets_redacted", "timestamp": datetime.now(UTC).isoformat(), "count": str(redaction_count)})
     items, summary = orchestrator.execute(safe_findings)
     ai_analysis = None
     if settings.ai_enabled:
         try:
             ai_analysis = ai_agent.analyze(items, summary)
-            audit_events.append({
-                "event": "ai.analysis.completed",
-                "timestamp": datetime.now(UTC).isoformat(),
-            })
+            audit_events.append({"event": "ai.analysis.completed", "timestamp": datetime.now(UTC).isoformat()})
         except (httpx.HTTPError, ValueError, KeyError, TypeError):
-            audit_events.append({
-                "event": "ai.analysis.failed",
-                "timestamp": datetime.now(UTC).isoformat(),
-            })
-    audit_events.append(
-        {"event": "assessment.completed", "timestamp": datetime.now(UTC).isoformat()}
-    )
+            audit_events.append({"event": "ai.analysis.failed", "timestamp": datetime.now(UTC).isoformat()})
+    audit_events.append({"event": "assessment.completed", "timestamp": datetime.now(UTC).isoformat()})
     report = AssessmentReport(
-        assessment_id=assessment_id,
-        project_name=request.project_name,
-        status="completed",
+        assessment_id=assessment_id, project_name=request.project_name, status="completed",
         scope_mode=request.scope.mode,
         agents_executed=orchestrator.AGENTS + (["local_ai_analysis"] if ai_analysis else []),
-        finding_count=len(items),
-        findings=items,
-        summary=summary,
-        audit_events=audit_events,
-        ai_analysis=ai_analysis,
+        finding_count=len(items), findings=items, summary=summary,
+        audit_events=audit_events, ai_analysis=ai_analysis,
     )
     store.save_report(assessment_id, request.project_name, report.model_dump())
     store.add_audit(assessment_id, "assessment.completed", {"finding_count": len(items)})
     return report
 
 
-@app.post("/api/v1/assessments", response_model=AssessmentReport, status_code=201)
+@app.post("/api/v1/assessments", response_model=AssessmentReport, status_code=201, dependencies=[Depends(write_access)])
 def create_assessment(request: AssessmentRequest):
     return _run_assessment(request)
 
 
-@app.post("/api/v1/imports/{report_format}", response_model=AssessmentReport, status_code=201)
-def import_scanner_report(
-    report_format: Literal["semgrep", "sarif", "zap"],
-    request: ScannerImportRequest,
-):
+@app.post("/api/v1/imports/{report_format}", response_model=AssessmentReport, status_code=201, dependencies=[Depends(write_access)])
+def import_scanner_report(report_format: Literal["semgrep", "sarif", "zap"], request: ScannerImportRequest):
     if not request.scope.authorized:
         raise HTTPException(status_code=403, detail="An explicitly authorized scope is required.")
     if len(json.dumps(request.report).encode("utf-8")) > 25 * 1024 * 1024:
@@ -122,14 +105,10 @@ def import_scanner_report(
         raise HTTPException(status_code=422, detail=f"Invalid scanner report: {exc}") from exc
     if len(findings) > settings.max_findings:
         raise HTTPException(status_code=413, detail="Finding limit exceeded.")
-    return _run_assessment(AssessmentRequest(
-        project_name=request.project_name,
-        scope=request.scope,
-        findings=findings,
-    ))
+    return _run_assessment(AssessmentRequest(project_name=request.project_name, scope=request.scope, findings=findings))
 
 
-@app.post("/api/v1/simulations", response_model=SimulationReport, status_code=201)
+@app.post("/api/v1/simulations", response_model=SimulationReport, status_code=201, dependencies=[Depends(write_access)])
 def create_simulation(request: SimulationRequest):
     if not request.scope.authorized:
         raise HTTPException(status_code=403, detail="An explicitly authorized lab scope is required.")
@@ -143,51 +122,32 @@ def create_simulation(request: SimulationRequest):
         {"event": "synthetic.events.processed", "timestamp": datetime.now(UTC).isoformat()},
     ]
     if redaction_count:
-        audit_events.append({
-            "event": "simulation.secrets_redacted",
-            "timestamp": datetime.now(UTC).isoformat(),
-            "count": str(redaction_count),
-        })
+        audit_events.append({"event": "simulation.secrets_redacted", "timestamp": datetime.now(UTC).isoformat(), "count": str(redaction_count)})
     ai_analysis = None
     if settings.ai_enabled:
         try:
             ai_analysis = ai_agent.analyze(alerts, summary)
-            audit_events.append({
-                "event": "ai.analysis.completed",
-                "timestamp": datetime.now(UTC).isoformat(),
-            })
+            audit_events.append({"event": "ai.analysis.completed", "timestamp": datetime.now(UTC).isoformat()})
         except (httpx.HTTPError, ValueError, TypeError, KeyError):
-            audit_events.append({
-                "event": "ai.analysis.failed",
-                "timestamp": datetime.now(UTC).isoformat(),
-            })
+            audit_events.append({"event": "ai.analysis.failed", "timestamp": datetime.now(UTC).isoformat()})
     agents = simulator.AGENTS + (["local_ai_analysis"] if ai_analysis else [])
     audit_events.append({"event": "simulation.completed", "timestamp": datetime.now(UTC).isoformat()})
     report = SimulationReport(
-        simulation_id=simulation_id,
-        project_name=request.project_name,
-        scenario_name=request.scenario_name,
-        status="completed",
-        simulated=True,
-        event_count=len(safe_events),
-        alert_count=len(alerts),
-        alerts=alerts,
-        summary=summary,
-        correlated_chains=chains,
-        agents_executed=agents,
-        audit_events=audit_events,
-        ai_analysis=ai_analysis,
+        simulation_id=simulation_id, project_name=request.project_name, scenario_name=request.scenario_name,
+        status="completed", simulated=True, event_count=len(safe_events), alert_count=len(alerts),
+        alerts=alerts, summary=summary, correlated_chains=chains, agents_executed=agents,
+        audit_events=audit_events, ai_analysis=ai_analysis,
     )
     store.save_simulation(simulation_id, request.project_name, request.scenario_name, report.model_dump())
     return report
 
 
-@app.get("/api/v1/simulations", response_model=list[SimulationReport])
+@app.get("/api/v1/simulations", response_model=list[SimulationReport], dependencies=[Depends(read_access)])
 def list_simulations(limit: int = Query(default=20, ge=1, le=100)):
     return store.list_simulations(limit)
 
 
-@app.get("/api/v1/simulations/{simulation_id}", response_model=SimulationReport)
+@app.get("/api/v1/simulations/{simulation_id}", response_model=SimulationReport, dependencies=[Depends(read_access)])
 def get_simulation(simulation_id: str):
     report = store.get_simulation(simulation_id)
     if report is None:
@@ -195,24 +155,20 @@ def get_simulation(simulation_id: str):
     return report
 
 
-@app.get("/api/v1/assessments", response_model=list[AssessmentReport])
+@app.get("/api/v1/assessments", response_model=list[AssessmentReport], dependencies=[Depends(read_access)])
 def list_assessments(limit: int = Query(default=20, ge=1, le=100)):
     return store.list_reports(limit)
 
 
-@app.get("/api/v1/assessments/{assessment_id}/export")
+@app.get("/api/v1/assessments/{assessment_id}/export", dependencies=[Depends(read_access)])
 def export_assessment(assessment_id: str):
     report = store.get_report(assessment_id)
     if report is None:
         raise HTTPException(status_code=404, detail="Assessment not found.")
-    filename = f"cyberagent-{assessment_id}.json"
-    return JSONResponse(
-        content=report,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
+    return JSONResponse(content=report, headers={"Content-Disposition": f'attachment; filename="cyberagent-{assessment_id}.json"'})
 
 
-@app.get("/api/v1/assessments/{assessment_id}", response_model=AssessmentReport)
+@app.get("/api/v1/assessments/{assessment_id}", response_model=AssessmentReport, dependencies=[Depends(read_access)])
 def get_assessment(assessment_id: str):
     report = store.get_report(assessment_id)
     if report is None:
