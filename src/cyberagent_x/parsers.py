@@ -42,7 +42,7 @@ def _confidence(value: Any) -> float:
 def _relative_path(value: Any) -> str | None:
     if not value:
         return None
-    path = str(value).replace("\\\\", "/")
+    path = str(value).replace("\\", "/")
     # Scanner paths are evidence labels only; discard absolute prefixes.
     path = path.lstrip("/")
     parts = [part for part in path.split("/") if part not in ("", ".", "..")]
