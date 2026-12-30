@@ -55,3 +55,23 @@ def sanitize_simulation_events(events):
             "description": description,
         }))
     return sanitized, total
+
+
+def sanitize_telemetry_events(events):
+    """Redact common secrets from normalized telemetry before persistence."""
+    sanitized = []
+    total = 0
+    for event in events:
+        updates = {}
+        for field in ("message", "actor", "source_ip", "destination_ip"):
+            value = getattr(event, field)
+            if value is not None:
+                updates[field], count = redact_text(value)
+                total += count
+        safe_attributes = {}
+        for key, value in event.attributes.items():
+            safe_attributes[key], count = redact_text(value)
+            total += count
+        updates["attributes"] = safe_attributes
+        sanitized.append(event.model_copy(update=updates))
+    return sanitized, total

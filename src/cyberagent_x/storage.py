@@ -66,7 +66,50 @@ class Store:
                 )"""
             )
             self._connection.execute(
+                """CREATE TABLE IF NOT EXISTS telemetry_events (
+                    event_id TEXT PRIMARY KEY,
+                    received_at TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    severity TEXT NOT NULL,
+                    host TEXT NOT NULL,
+                    actor TEXT,
+                    event_json TEXT NOT NULL
+                )"""
+            )
+            self._connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_telemetry_host_received ON telemetry_events(host, received_at)"
+            )
+            self._connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_telemetry_actor_received ON telemetry_events(actor, received_at)"
+            )
+            self._connection.execute(
+                """CREATE TABLE IF NOT EXISTS telemetry_alerts (
+                    alert_id TEXT PRIMARY KEY,
+                    rule_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    severity TEXT NOT NULL,
+                    host TEXT NOT NULL,
+                    actor TEXT,
+                    event_count INTEGER NOT NULL,
+                    first_seen TEXT NOT NULL,
+                    last_seen TEXT NOT NULL,
+                    evidence_json TEXT NOT NULL,
+                    recommendations_json TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'open',
+                    created_at TEXT NOT NULL
+                )"""
+            )
+            self._connection.execute(
                 "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(1, ?)",
+                (datetime.now(UTC).isoformat(),),
+            )
+            self._connection.execute(
+                "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(2, ?)",
+                (datetime.now(UTC).isoformat(),),
+            )
+            self._connection.execute(
+                "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(3, ?)",
                 (datetime.now(UTC).isoformat(),),
             )
 
@@ -234,12 +277,112 @@ class Store:
                 self._connection.executemany(
                     "DELETE FROM simulations WHERE simulation_id = ?", [(item,) for item in sim_ids]
                 )
-            counts = {"assessments_deleted": len(old_ids), "simulations_deleted": len(sim_ids)}
+            old_event_ids = [
+                row[0] for row in self._connection.execute(
+                    """SELECT event_id FROM telemetry_events
+                       WHERE received_at < ?
+                       AND event_id NOT IN (
+                           SELECT event_id FROM telemetry_events ORDER BY received_at DESC LIMIT ?
+                       )""",
+                    (cutoff, keep_latest),
+                ).fetchall()
+            ]
+            if old_event_ids:
+                self._connection.executemany(
+                    "DELETE FROM telemetry_events WHERE event_id = ?", [(item,) for item in old_event_ids]
+                )
+            old_alert_ids = [
+                row[0] for row in self._connection.execute(
+                    """SELECT alert_id FROM telemetry_alerts
+                       WHERE created_at < ?
+                       AND alert_id NOT IN (
+                           SELECT alert_id FROM telemetry_alerts ORDER BY created_at DESC LIMIT ?
+                       )""",
+                    (cutoff, keep_latest),
+                ).fetchall()
+            ]
+            if old_alert_ids:
+                self._connection.executemany(
+                    "DELETE FROM telemetry_alerts WHERE alert_id = ?", [(item,) for item in old_alert_ids]
+                )
+            counts = {
+                "assessments_deleted": len(old_ids),
+                "simulations_deleted": len(sim_ids),
+                "telemetry_events_deleted": len(old_event_ids),
+                "telemetry_alerts_deleted": len(old_alert_ids),
+            }
             self._connection.execute(
                 "INSERT INTO system_audit_events(event, created_at, details_json) VALUES (?, ?, ?)",
                 ("database.retention.pruned", datetime.now(UTC).isoformat(), json.dumps(counts)),
             )
         return counts
+
+    def ingest_telemetry(self, events: list[dict[str, Any]]) -> tuple[int, int, list[str]]:
+        now = datetime.now(UTC).isoformat()
+        inserted = 0
+        accepted_ids = []
+        with self._lock, self._connection:
+            for event in events:
+                cursor = self._connection.execute(
+                    """INSERT OR IGNORE INTO telemetry_events
+                       (event_id, received_at, source, event_type, severity, host, actor, event_json)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        event["event_id"], now, event["source"], event["event_type"],
+                        event["severity"], event["host"], event.get("actor"),
+                        json.dumps(event),
+                    ),
+                )
+                inserted += cursor.rowcount
+                if cursor.rowcount == 1:
+                    accepted_ids.append(event["event_id"])
+            self._connection.execute(
+                "INSERT INTO system_audit_events(event, created_at, details_json) VALUES (?, ?, ?)",
+                ("telemetry.ingested", now, json.dumps({"received": len(events), "accepted": inserted})),
+            )
+        return inserted, len(events) - inserted, accepted_ids
+
+    def save_telemetry_alerts(self, alerts: list[dict[str, Any]]):
+        now = datetime.now(UTC).isoformat()
+        with self._lock, self._connection:
+            for alert in alerts:
+                self._connection.execute(
+                    """INSERT INTO telemetry_alerts
+                       (alert_id, rule_id, title, severity, host, actor, event_count,
+                        first_seen, last_seen, evidence_json, recommendations_json, status, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)""",
+                    (
+                        alert["alert_id"], alert["rule_id"], alert["title"], alert["severity"],
+                        alert["host"], alert.get("actor"), alert["event_count"],
+                        alert["first_seen"], alert["last_seen"],
+                        json.dumps(alert["evidence_event_ids"]),
+                        json.dumps(alert["recommendations"]), now,
+                    ),
+                )
+
+    def list_telemetry_events(self, limit: int = 100) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT event_json FROM telemetry_events ORDER BY received_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [json.loads(row["event_json"]) for row in rows]
+
+    def list_telemetry_alerts(self, limit: int = 100) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                """SELECT alert_id, rule_id, title, severity, host, actor, event_count,
+                          first_seen, last_seen, evidence_json, recommendations_json, status
+                   FROM telemetry_alerts ORDER BY created_at DESC LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["evidence_event_ids"] = json.loads(item.pop("evidence_json"))
+            item["recommendations"] = json.loads(item.pop("recommendations_json"))
+            result.append(item)
+        return result
 
     def close(self):
         with self._lock:

@@ -50,7 +50,12 @@ def test_retention_prunes_old_records_and_keeps_latest(tmp_path):
                 (f"s-{index}", "project", "scenario", old, '{"alert_count":0}'),
             )
     counts = store.prune_older_than(retention_days=7, keep_latest=1)
-    assert counts == {"assessments_deleted": 2, "simulations_deleted": 2}
+    assert counts == {
+        "assessments_deleted": 2,
+        "simulations_deleted": 2,
+        "telemetry_events_deleted": 0,
+        "telemetry_alerts_deleted": 0,
+    }
     assert len(store.list_reports(10)) == 1
     assert len(store.list_simulations(10)) == 1
     remaining_audits = store._connection.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0]
