@@ -19,6 +19,7 @@ def test_parse_semgrep():
         }]
     })
     assert len(findings) == 1
+    assert findings[0].id.endswith(":1")
     assert findings[0].cwe == "CWE-89"
     assert findings[0].severity == "high"
     assert findings[0].confidence == 0.9
@@ -43,7 +44,7 @@ def test_parse_codeql_sarif():
             }],
         }]
     })
-    assert findings[0].cwe == "CWE-089"
+    assert findings[0].cwe == "CWE-89"
     assert findings[0].file_path == "app/query.py"
 
 
@@ -53,12 +54,18 @@ def test_parse_zap_passive_report():
             "pluginid": "10021",
             "alert": "X-Content-Type-Options Header Missing",
             "riskcode": "1",
+            "confidence": "3",
             "cweid": "693",
-            "instances": [{"uri": "http://127.0.0.1:8080/", "method": "GET"}],
+            "instances": [
+                {"uri": "http://127.0.0.1:8080/", "method": "GET"},
+                {"uri": "http://127.0.0.1:8080/login", "method": "GET"},
+            ],
         }]}]
     })
-    assert len(findings) == 1
+    assert len(findings) == 2
+    assert findings[0].id != findings[1].id
     assert findings[0].severity == "low"
+    assert findings[0].confidence == 0.9
     assert findings[0].cwe == "CWE-693"
     assert findings[0].source == "zap"
 

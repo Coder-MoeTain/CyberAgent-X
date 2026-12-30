@@ -1,0 +1,19 @@
+{
+  "site": [{
+    "@name": "http://127.0.0.1:8080",
+    "alerts": [{
+      "pluginid": "10021",
+      "alert": "X-Content-Type-Options Header Missing",
+      "riskcode": "1",
+      "confidence": "3",
+      "cweid": "693",
+      "desc": "The response does not include the recommended security header.",
+      "instances": [{
+        "uri": "http://127.0.0.1:8080/",
+        "method": "GET",
+        "param": "",
+        "evidence": ""
+      }]
+    }]
+  }]
+}

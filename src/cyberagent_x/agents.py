@@ -1,6 +1,7 @@
 """Deterministic defensive agents; no exploit or network execution is performed."""
 from dataclasses import asdict, dataclass
 from typing import Any
+
 from .schemas import FindingInput
 
 
@@ -24,30 +25,32 @@ class IntakeAgent:
 
 
 class ThreatIntelAgent:
+    """Avoid claiming ATT&CK behavior from a CWE weakness alone."""
+
     name = "threat_intel"
 
-    CWE_TO_TACTICS = {
-        "CWE-89": ["TA0001: Initial Access (context-dependent)", "TA0009: Collection (context-dependent)"],
-        "CWE-79": ["TA0001: Initial Access (context-dependent)", "TA0009: Collection (context-dependent)"],
-        "CWE-22": ["TA0001: Initial Access (context-dependent)"],
-        "CWE-287": ["TA0001: Initial Access (context-dependent)"],
-    }
-
     def run(self, finding: NormalizedFinding) -> list[str]:
-        # These are contextual references, not assertions that a technique occurred.
-        return self.CWE_TO_TACTICS.get(finding.cwe or "", [])
+        if finding.cwe:
+            return [
+                f"{finding.cwe} is a weakness classification; map ATT&CK techniques "
+                "only when separate behavioral evidence supports the mapping."
+            ]
+        return ["No CWE identifier supplied; manual threat-context review is required."]
 
 
 class RiskAgent:
-    name = "risk"
+    """Transparent severity/confidence score from 0 to 10."""
 
+    name = "risk"
     BASE = {"critical": 10.0, "high": 8.0, "medium": 5.0, "low": 2.5, "info": 1.0}
 
     def score(self, finding: NormalizedFinding) -> tuple[float, str]:
         score = round(self.BASE[finding.severity] * finding.confidence, 2)
-        if score >= 8:
-            level = "critical" if finding.severity == "critical" else "high"
-        elif score >= 4:
+        if score >= 9.0:
+            level = "critical"
+        elif score >= 7.0:
+            level = "high"
+        elif score >= 4.0:
             level = "medium"
         elif score >= 1.5:
             level = "low"
@@ -60,12 +63,30 @@ class ResponseAgent:
     name = "response"
 
     GUIDANCE = {
-        "CWE-89": ["Use parameterized queries or prepared statements.", "Add database least-privilege controls.", "Add regression tests for untrusted input."],
-        "CWE-79": ["Apply context-aware output encoding.", "Use a restrictive Content Security Policy as defense in depth.", "Add tests for untrusted output contexts."],
-        "CWE-22": ["Canonicalize and constrain paths to an approved base directory.", "Reject traversal sequences and test platform-specific path behavior."],
-        "CWE-287": ["Use a vetted authentication framework.", "Enforce MFA where appropriate and test authorization separately."],
+        "CWE-89": [
+            "Use parameterized queries or prepared statements.",
+            "Add database least-privilege controls.",
+            "Add regression tests for untrusted input.",
+        ],
+        "CWE-79": [
+            "Apply context-aware output encoding.",
+            "Use a restrictive Content Security Policy as defense in depth.",
+            "Add tests for untrusted output contexts.",
+        ],
+        "CWE-22": [
+            "Canonicalize and constrain paths to an approved base directory.",
+            "Reject traversal sequences and test platform-specific path behavior.",
+        ],
+        "CWE-287": [
+            "Use a vetted authentication framework.",
+            "Enforce MFA where appropriate and test authorization separately.",
+        ],
     }
-    DEFAULT = ["Review the evidence manually.", "Apply secure coding and configuration practices.", "Add a regression test for the reported condition."]
+    DEFAULT = [
+        "Review the evidence manually.",
+        "Apply secure coding and configuration practices.",
+        "Add a regression test for the reported condition.",
+    ]
 
     def run(self, finding: NormalizedFinding) -> list[str]:
         return self.GUIDANCE.get(finding.cwe or "", self.DEFAULT)
@@ -76,7 +97,10 @@ class ReportingAgent:
 
     def run(self, items: list[dict[str, Any]]) -> dict[str, int]:
         levels = ("critical", "high", "medium", "low", "info")
-        return {level: sum(1 for item in items if item["risk_level"] == level) for level in levels}
+        return {
+            level: sum(1 for item in items if item["risk_level"] == level)
+            for level in levels
+        }
 
 
 class Orchestrator:
