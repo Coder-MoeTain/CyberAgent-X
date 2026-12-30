@@ -6,7 +6,7 @@ CyberAgent-X is an authorization-first defensive assessment platform. It imports
 ## Safety boundary
 The application does not exploit targets, execute imported code, generate malware, steal credentials, evade detection, persist on systems, exfiltrate data, or scan arbitrary networks. Scanner execution is performed separately by the operator in an authorized environment; CyberAgent-X imports resulting report files. ZAP reports should come from passive or explicitly authorized isolated-lab assessments.
 
-## Features in v0.14.0
+## Features in v0.15.0
 - Local dashboard for scanner report import and assessment review
 - FastAPI API: health, create/import/list/retrieve/export assessments
 - Optional local Ollama AI analysis for defensive summaries
@@ -29,6 +29,7 @@ The application does not exploit targets, execute imported code, generate malwar
 - Bounded STIX 2.1 indicator import, IOC matching, and MITRE ATT&CK relationship extraction
 - SOC operations dashboard with alert queue, incident case workflow, evidence attachment, and threat-intelligence matching
 - Configurable OIDC SSO with JWT/JWKS verification, issuer/audience checks, MFA authentication-method enforcement, and six fine-grained roles
+- Prometheus request metrics, liveness/readiness probes, database health checks, and hardened read-only container runtime
 - Telemetry secret redaction and retention across assessments, simulations, events, and alerts
 - Online database backup, integrity verification, restore with pre-restore safety backup, and explicit retention CLI
 - Pytest suite and GitHub Actions matrix for Python 3.11/3.12
@@ -56,6 +57,12 @@ Production mode refuses to start unless authentication is enabled and unique adm
 docker compose up --build -d
 ```
 Open http://127.0.0.1:8000. The service is published on loopback only. See [deployment notes](docs/DEPLOYMENT.md).
+
+## Monitoring and deployment topology
+
+`/health/live` reports process liveness, `/health/ready` checks database integrity, and authenticated `/metrics` exports Prometheus request counters and latency histograms. The Docker image and Compose service use readiness health checks and a read-only, non-root, capability-dropped container.
+
+The current persistence backend is SQLite and the Compose profile is a single-node deployment. Do not scale this service to multiple replicas sharing a SQLite file. See [HA architecture](docs/HA_ARCHITECTURE.md) for the required distributed deployment design and the implementation gaps.
 
 ## Enterprise identity and RBAC
 
