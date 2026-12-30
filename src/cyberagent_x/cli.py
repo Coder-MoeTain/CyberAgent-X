@@ -1,6 +1,7 @@
 """Command-line interface for importing local scanner reports."""
 import argparse
 import json
+import sqlite3
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -34,6 +35,22 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Confirm that this local project/lab is authorized for assessment")
     ingest.add_argument("--scope-mode", choices=("source_only", "evidence_only", "isolated_lab"),
                         default="evidence_only")
+    backup = sub.add_parser("db-backup", help="Create and verify a consistent SQLite online backup")
+    backup.add_argument("--database", type=Path, default=Path("cyberagent_x.db"))
+    backup.add_argument("--output", type=Path, required=True)
+    check = sub.add_parser("db-check", help="Verify SQLite integrity and required tables")
+    check.add_argument("--database", type=Path, default=Path("cyberagent_x.db"))
+    restore = sub.add_parser("db-restore", help="Restore a verified backup; requires explicit confirmation")
+    restore.add_argument("--database", type=Path, default=Path("cyberagent_x.db"))
+    restore.add_argument("--input", type=Path, required=True)
+    restore.add_argument("--pre-restore-backup", type=Path, required=True)
+    restore.add_argument("--confirm", action="store_true")
+    prune = sub.add_parser("db-prune", help="Apply assessment/simulation retention after taking a backup")
+    prune.add_argument("--database", type=Path, default=Path("cyberagent_x.db"))
+    prune.add_argument("--retention-days", type=int, required=True)
+    prune.add_argument("--keep-latest", type=int, default=10)
+    prune.add_argument("--backup", type=Path, required=True)
+    prune.add_argument("--confirm", action="store_true")
     simulate = sub.add_parser("simulate", help="Run a data-only synthetic lab scenario")
     simulate.add_argument("--input", required=True, type=Path)
     simulate.add_argument("--output", type=Path, default=Path("cyberagent-simulation.json"))
@@ -45,10 +62,49 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if not args.authorized:
+    if args.command in {"ingest", "simulate"} and not args.authorized:
         print("Refusing assessment: pass --authorized only for a project/lab you own or are permitted to assess.", file=sys.stderr)
         return 2
     try:
+        if args.command == "db-backup":
+            if not args.database.is_file():
+                raise FileNotFoundError(f"Database file not found: {args.database}")
+            store = Store(str(args.database))
+            try:
+                result = store.backup(str(args.output))
+            finally:
+                store.close()
+            print(json.dumps(result, indent=2))
+            return 0
+        if args.command == "db-check":
+            print(json.dumps(Store.verify_database(str(args.database)), indent=2))
+            return 0
+        if args.command == "db-restore":
+            if not args.confirm:
+                print("Refusing restore: pass --confirm after reviewing the source and destination.", file=sys.stderr)
+                return 2
+            store = Store(str(args.database))
+            try:
+                safety_backup = store.backup(str(args.pre_restore_backup))
+                result = store.restore(str(args.input))
+            finally:
+                store.close()
+            print(json.dumps({"pre_restore_backup": safety_backup, "restored_database": result}, indent=2))
+            return 0
+        if args.command == "db-prune":
+            if not args.database.is_file():
+                raise FileNotFoundError(f"Database file not found: {args.database}")
+            if not args.confirm:
+                print("Refusing retention deletion: pass --confirm after reviewing the backup.", file=sys.stderr)
+                return 2
+            store = Store(str(args.database))
+            try:
+                backup_result = store.backup(str(args.backup))
+                counts = store.prune_older_than(args.retention_days, args.keep_latest)
+            finally:
+                store.close()
+            print(json.dumps({"backup": backup_result, "retention": counts}, indent=2))
+            return 0
         if args.command == "simulate":
             if not args.input.is_file():
                 raise ImportFormatError(f"Scenario file does not exist: {args.input}")
@@ -182,7 +238,7 @@ def main(argv: list[str] | None = None) -> int:
             "database": str(args.database),
         }, indent=2))
         return 0
-    except (ImportFormatError, OSError, ValueError) as exc:
+    except (ImportFormatError, OSError, ValueError, sqlite3.Error) as exc:
         print(f"Assessment failed: {exc}", file=sys.stderr)
         return 1
 

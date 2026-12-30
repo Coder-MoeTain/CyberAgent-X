@@ -1,8 +1,9 @@
-"""Thread-safe SQLite persistence layer."""
+"""Thread-safe SQLite persistence, online backup, restore, and retention."""
 import json
+import os
 import sqlite3
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -13,16 +14,23 @@ class Store:
         if database_path != ":memory:":
             Path(database_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
-        self._connection = sqlite3.connect(
-            database_path, check_same_thread=False, timeout=10
-        )
+        self._connection = sqlite3.connect(database_path, check_same_thread=False, timeout=30)
         self._connection.row_factory = sqlite3.Row
         self._initialize()
 
     def _initialize(self):
         with self._lock, self._connection:
             self._connection.execute("PRAGMA foreign_keys = ON")
-            self._connection.execute("PRAGMA busy_timeout = 10000")
+            self._connection.execute("PRAGMA busy_timeout = 30000")
+            self._connection.execute("PRAGMA synchronous = FULL")
+            if self.database_path != ":memory:":
+                self._connection.execute("PRAGMA journal_mode = WAL")
+            self._connection.execute(
+                """CREATE TABLE IF NOT EXISTS schema_migrations (
+                    version INTEGER PRIMARY KEY,
+                    applied_at TEXT NOT NULL
+                )"""
+            )
             self._connection.execute(
                 """CREATE TABLE IF NOT EXISTS assessments (
                     assessment_id TEXT PRIMARY KEY,
@@ -49,6 +57,25 @@ class Store:
                     details_json TEXT NOT NULL
                 )"""
             )
+            self._connection.execute(
+                """CREATE TABLE IF NOT EXISTS system_audit_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    details_json TEXT NOT NULL
+                )"""
+            )
+            self._connection.execute(
+                "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(1, ?)",
+                (datetime.now(UTC).isoformat(),),
+            )
+
+    def record_system_event(self, event: str, details: dict[str, Any] | None = None):
+        with self._lock, self._connection:
+            self._connection.execute(
+                "INSERT INTO system_audit_events(event, created_at, details_json) VALUES (?, ?, ?)",
+                (event, datetime.now(UTC).isoformat(), json.dumps(details or {})),
+            )
 
     def save_report(self, assessment_id: str, project_name: str, report: dict[str, Any]):
         now = datetime.now(UTC).isoformat()
@@ -57,31 +84,31 @@ class Store:
                 "INSERT INTO assessments VALUES (?, ?, ?, ?)",
                 (assessment_id, project_name, now, json.dumps(report)),
             )
+            self._connection.execute(
+                "INSERT INTO system_audit_events(event, created_at, details_json) VALUES (?, ?, ?)",
+                ("assessment.persisted", now, json.dumps({"assessment_id": assessment_id})),
+            )
 
     def get_report(self, assessment_id: str) -> dict[str, Any] | None:
         with self._lock:
             row = self._connection.execute(
-                "SELECT report_json FROM assessments WHERE assessment_id = ?",
-                (assessment_id,),
+                "SELECT report_json FROM assessments WHERE assessment_id = ?", (assessment_id,)
             ).fetchone()
         return json.loads(row["report_json"]) if row else None
 
     def list_reports(self, limit: int = 50) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._connection.execute(
-                "SELECT report_json FROM assessments ORDER BY created_at DESC LIMIT ?",
-                (limit,),
+                "SELECT report_json FROM assessments ORDER BY created_at DESC LIMIT ?", (limit,)
             ).fetchall()
         return [json.loads(row["report_json"]) for row in rows]
 
     def add_audit(self, assessment_id: str, event: str, details: dict[str, Any]):
-        now = datetime.now(UTC).isoformat()
         with self._lock, self._connection:
             self._connection.execute(
-                """INSERT INTO audit_events
-                   (assessment_id, event, created_at, details_json)
+                """INSERT INTO audit_events(assessment_id, event, created_at, details_json)
                    VALUES (?, ?, ?, ?)""",
-                (assessment_id, event, now, json.dumps(details)),
+                (assessment_id, event, datetime.now(UTC).isoformat(), json.dumps(details)),
             )
 
     def save_simulation(self, simulation_id: str, project_name: str, scenario_name: str, report: dict[str, Any]):
@@ -91,22 +118,128 @@ class Store:
                 "INSERT INTO simulations VALUES (?, ?, ?, ?, ?)",
                 (simulation_id, project_name, scenario_name, now, json.dumps(report)),
             )
+            self._connection.execute(
+                "INSERT INTO system_audit_events(event, created_at, details_json) VALUES (?, ?, ?)",
+                ("simulation.persisted", now, json.dumps({"simulation_id": simulation_id})),
+            )
 
     def get_simulation(self, simulation_id: str) -> dict[str, Any] | None:
         with self._lock:
             row = self._connection.execute(
-                "SELECT report_json FROM simulations WHERE simulation_id = ?",
-                (simulation_id,),
+                "SELECT report_json FROM simulations WHERE simulation_id = ?", (simulation_id,)
             ).fetchone()
         return json.loads(row["report_json"]) if row else None
 
     def list_simulations(self, limit: int = 50) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._connection.execute(
-                "SELECT report_json FROM simulations ORDER BY created_at DESC LIMIT ?",
-                (limit,),
+                "SELECT report_json FROM simulations ORDER BY created_at DESC LIMIT ?", (limit,)
             ).fetchall()
         return [json.loads(row["report_json"]) for row in rows]
+
+    @staticmethod
+    def verify_database(path: str) -> dict[str, Any]:
+        source = Path(path).expanduser().resolve()
+        if not source.is_file():
+            raise FileNotFoundError(f"Database file not found: {source}")
+        connection = sqlite3.connect(f"{source.as_uri()}?mode=ro", uri=True, timeout=10)
+        try:
+            integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            tables = {
+                row[0] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            required = {"assessments", "simulations", "audit_events"}
+            missing = sorted(required - tables)
+            if integrity != "ok" or missing:
+                raise ValueError(f"Database verification failed: integrity={integrity}; missing={missing}")
+            return {"integrity": integrity, "tables": sorted(tables), "size_bytes": source.stat().st_size}
+        finally:
+            connection.close()
+
+    def backup(self, destination: str) -> dict[str, Any]:
+        target = Path(destination).expanduser().resolve()
+        if self.database_path != ":memory:" and target == Path(self.database_path).expanduser().resolve():
+            raise ValueError("Backup destination must differ from the live database.")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = target.with_name(target.name + ".partial")
+        if temporary.exists():
+            temporary.unlink()
+        try:
+            with self._lock:
+                output = sqlite3.connect(str(temporary))
+                try:
+                    self._connection.backup(output)
+                    output.execute("PRAGMA integrity_check")
+                    output.commit()
+                finally:
+                    output.close()
+            verification = self.verify_database(str(temporary))
+            os.replace(temporary, target)
+            self.record_system_event("database.backup.completed", {"destination": str(target)})
+            return {"path": str(target), **verification}
+        finally:
+            if temporary.exists():
+                temporary.unlink()
+
+    def restore(self, source_path: str) -> dict[str, Any]:
+        source = Path(source_path).expanduser().resolve()
+        if self.database_path != ":memory:" and source == Path(self.database_path).expanduser().resolve():
+            raise ValueError("Restore source must differ from the live database.")
+        verification = self.verify_database(str(source))
+        with self._lock:
+            incoming = sqlite3.connect(f"{source.as_uri()}?mode=ro", uri=True, timeout=10)
+            try:
+                incoming.backup(self._connection)
+            finally:
+                incoming.close()
+            self._initialize()
+        self.record_system_event("database.restore.completed", {"source": str(source)})
+        return verification
+
+    def prune_older_than(self, retention_days: int, keep_latest: int = 10) -> dict[str, int]:
+        if retention_days < 1 or keep_latest < 0:
+            raise ValueError("retention_days must be positive and keep_latest cannot be negative.")
+        cutoff = (datetime.now(UTC) - timedelta(days=retention_days)).isoformat()
+        with self._lock, self._connection:
+            old_ids = [
+                row[0] for row in self._connection.execute(
+                    """SELECT assessment_id FROM assessments
+                       WHERE created_at < ?
+                       AND assessment_id NOT IN (
+                           SELECT assessment_id FROM assessments ORDER BY created_at DESC LIMIT ?
+                       )""",
+                    (cutoff, keep_latest),
+                ).fetchall()
+            ]
+            if old_ids:
+                self._connection.executemany(
+                    "DELETE FROM audit_events WHERE assessment_id = ?", [(item,) for item in old_ids]
+                )
+                self._connection.executemany(
+                    "DELETE FROM assessments WHERE assessment_id = ?", [(item,) for item in old_ids]
+                )
+            sim_ids = [
+                row[0] for row in self._connection.execute(
+                    """SELECT simulation_id FROM simulations
+                       WHERE created_at < ?
+                       AND simulation_id NOT IN (
+                           SELECT simulation_id FROM simulations ORDER BY created_at DESC LIMIT ?
+                       )""",
+                    (cutoff, keep_latest),
+                ).fetchall()
+            ]
+            if sim_ids:
+                self._connection.executemany(
+                    "DELETE FROM simulations WHERE simulation_id = ?", [(item,) for item in sim_ids]
+                )
+            counts = {"assessments_deleted": len(old_ids), "simulations_deleted": len(sim_ids)}
+            self._connection.execute(
+                "INSERT INTO system_audit_events(event, created_at, details_json) VALUES (?, ?, ?)",
+                ("database.retention.pruned", datetime.now(UTC).isoformat(), json.dumps(counts)),
+            )
+        return counts
 
     def close(self):
         with self._lock:
