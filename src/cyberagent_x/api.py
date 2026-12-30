@@ -1,31 +1,43 @@
 """FastAPI application."""
+import json
 from datetime import UTC, datetime
+from pathlib import Path
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
 
 from .agents import Orchestrator
 from .config import get_settings
-from .schemas import AssessmentReport, AssessmentRequest
+from .parsers import ImportFormatError, parse_sarif, parse_semgrep, parse_zap
+from .schemas import AssessmentReport, AssessmentRequest, ScannerImportRequest
 from .storage import Store
 
 app = FastAPI(
     title="CyberAgent-X API",
-    version="0.2.0",
+    version="0.3.0",
     description="Authorization-first defensive multi-agent security assessment API.",
 )
 settings = get_settings()
 store = Store(settings.database_path)
 orchestrator = Orchestrator()
+DASHBOARD_FILE = Path(__file__).resolve().parents[2] / "web" / "index.html"
+
+
+@app.get("/", include_in_schema=False)
+def dashboard():
+    if not DASHBOARD_FILE.is_file():
+        raise HTTPException(status_code=404, detail="Dashboard assets are not installed.")
+    return FileResponse(DASHBOARD_FILE)
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "cyberagent-x", "version": "0.2.0"}
+    return {"status": "ok", "service": "cyberagent-x", "version": "0.3.0"}
 
 
-@app.post("/api/v1/assessments", response_model=AssessmentReport, status_code=201)
-def create_assessment(request: AssessmentRequest):
+def _run_assessment(request: AssessmentRequest) -> AssessmentReport:
     if not request.scope.authorized:
         raise HTTPException(status_code=403, detail="An explicitly authorized scope is required.")
     if len(request.findings) > settings.max_findings:
@@ -54,6 +66,32 @@ def create_assessment(request: AssessmentRequest):
     store.save_report(assessment_id, request.project_name, report.model_dump())
     store.add_audit(assessment_id, "assessment.completed", {"finding_count": len(items)})
     return report
+
+
+@app.post("/api/v1/assessments", response_model=AssessmentReport, status_code=201)
+def create_assessment(request: AssessmentRequest):
+    return _run_assessment(request)
+
+
+@app.post("/api/v1/imports/{report_format}", response_model=AssessmentReport, status_code=201)
+def import_scanner_report(
+    report_format: Literal["semgrep", "sarif", "zap"],
+    request: ScannerImportRequest,
+):
+    if not request.scope.authorized:
+        raise HTTPException(status_code=403, detail="An explicitly authorized scope is required.")
+    if len(json.dumps(request.report).encode("utf-8")) > 25 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Scanner report exceeds the 25 MiB limit.")
+    parser = {"semgrep": parse_semgrep, "sarif": parse_sarif, "zap": parse_zap}[report_format]
+    try:
+        findings = parser(request.report)
+    except (ImportFormatError, ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid scanner report: {exc}") from exc
+    return _run_assessment(AssessmentRequest(
+        project_name=request.project_name,
+        scope=request.scope,
+        findings=findings,
+    ))
 
 
 @app.get("/api/v1/assessments", response_model=list[AssessmentReport])

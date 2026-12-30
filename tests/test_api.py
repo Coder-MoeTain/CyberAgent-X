@@ -5,10 +5,11 @@ from cyberagent_x.api import app
 client = TestClient(app)
 
 
-def test_health():
-    response = client.get("/health")
-    assert response.status_code == 200
-    assert response.json()["status"] == "ok"
+def test_health_and_dashboard():
+    assert client.get("/health").json()["status"] == "ok"
+    dashboard = client.get("/")
+    assert dashboard.status_code == 200
+    assert "CyberAgent-X" in dashboard.text
 
 
 def test_assessment_pipeline_and_persistence():
@@ -31,16 +32,43 @@ def test_assessment_pipeline_and_persistence():
     report = response.json()
     assert report["finding_count"] == 1
     assert report["findings"][0]["risk_score"] == 7.2
+    assert report["findings"][0]["risk_level"] == "high"
     assert "Use parameterized queries or prepared statements." in report["findings"][0]["recommendations"]
     fetched = client.get(f"/api/v1/assessments/{report['assessment_id']}")
     assert fetched.status_code == 200
     assert fetched.json()["assessment_id"] == report["assessment_id"]
 
 
+def test_scanner_import_endpoint():
+    payload = {
+        "project_name": "fixture-import",
+        "scope": {"mode": "evidence_only", "authorized": True},
+        "report": {
+            "results": [{
+                "check_id": "python.sql-injection",
+                "path": "src/db.py",
+                "extra": {
+                    "severity": "ERROR",
+                    "message": "Possible SQL injection",
+                    "metadata": {"cwe": ["CWE-89"], "confidence": "HIGH"},
+                },
+            }]
+        },
+    }
+    response = client.post("/api/v1/imports/semgrep", json=payload)
+    assert response.status_code == 201
+    assert response.json()["finding_count"] == 1
+
+
 def test_unauthorized_scope_is_rejected():
     payload = {"project_name": "no-auth", "scope": {"authorized": False}, "findings": []}
-    response = client.post("/api/v1/assessments", json=payload)
-    assert response.status_code == 403
+    assert client.post("/api/v1/assessments", json=payload).status_code == 403
+    import_payload = {
+        "project_name": "no-auth",
+        "scope": {"authorized": False},
+        "report": {"results": []},
+    }
+    assert client.post("/api/v1/imports/semgrep", json=import_payload).status_code == 403
 
 
 def test_invalid_path_is_rejected():
@@ -53,13 +81,11 @@ def test_invalid_path_is_rejected():
             "file_path": "../../etc/passwd",
         }],
     }
-    response = client.post("/api/v1/assessments", json=payload)
-    assert response.status_code == 422
+    assert client.post("/api/v1/assessments", json=payload).status_code == 422
 
 
 def test_unknown_assessment_returns_404():
-    response = client.get("/api/v1/assessments/not-a-real-id")
-    assert response.status_code == 404
+    assert client.get("/api/v1/assessments/not-a-real-id").status_code == 404
 
 
 def test_assessment_list_endpoint():

@@ -1,5 +1,5 @@
 """Validated API and agent data contracts."""
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -39,6 +39,13 @@ class AssessmentRequest(BaseModel):
     project_name: str = Field(min_length=1, max_length=120)
     scope: Scope
     findings: list[FindingInput] = Field(default_factory=list, max_length=500)
+
+
+class ScannerImportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    project_name: str = Field(min_length=1, max_length=120)
+    scope: Scope
+    report: dict[str, Any]
 
 
 class AgentFinding(BaseModel):
