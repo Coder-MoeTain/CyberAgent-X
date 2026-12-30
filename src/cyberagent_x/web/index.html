@@ -108,6 +108,67 @@ el("run-simulation").addEventListener("click",async()=>{
  el("simulation-output").textContent=JSON.stringify(data,null,2);
  }catch(e){el("simulation-status").textContent="Simulation failed: "+e.message}
 });
-el("refresh").addEventListener("click",refresh);refresh();
+
+let selectedAlertId="";
+let selectedIncidentId="";
+async function refreshSOC(){
+ const alertBox=el("alert-queue"),caseBox=el("incident-queue");
+ alertBox.textContent="Loading…";caseBox.textContent="Loading…";
+ try{
+  const [ar,ir]=await Promise.all([
+   fetch("/api/v1/telemetry/alerts?limit=50",{headers:requestHeaders()}),
+   fetch("/api/v1/incidents?limit=50",{headers:requestHeaders()})
+  ]);
+  if(!ar.ok||!ir.ok)throw new Error("HTTP "+(!ar.ok?ar.status:ir.status));
+  const alerts=await ar.json(),incidents=await ir.json();
+  el("soc-stats").replaceChildren();
+  [["Open alerts",alerts.filter(x=>x.status==="open").length],["Cases",incidents.length],["Active cases",incidents.filter(x=>!["resolved","closed"].includes(x.status)).length]].forEach(([label,value])=>{
+   const d=document.createElement("div");d.className="stat";const b=document.createElement("b");b.textContent=value;const s=document.createElement("span");s.textContent=label;d.append(b,s);el("soc-stats").append(d);
+  });
+  alertBox.replaceChildren();
+  if(!alerts.length)alertBox.textContent="No alerts yet.";
+  alerts.forEach(item=>{
+   const d=document.createElement("div");d.className="item";
+   const title=document.createElement("strong");title.textContent=item.title;
+   const meta=document.createElement("div");meta.className="meta";meta.textContent=[item.rule_id,item.host,item.actor||"unknown actor",item.event_count+" events"].join(" · ");
+   const level=document.createElement("span");level.className="level";level.textContent=item.severity;
+   const button=document.createElement("button");button.className="secondary";button.textContent="Select alert";button.onclick=()=>{selectedAlertId=item.alert_id;el("selected-alert").textContent=item.title+" · "+item.alert_id;};
+   d.append(title,meta,level,button);alertBox.append(d);
+  });
+  caseBox.replaceChildren();
+  if(!incidents.length)caseBox.textContent="No incidents opened yet.";
+  incidents.forEach(item=>{
+   const d=document.createElement("div");d.className="item";
+   const title=document.createElement("strong");title.textContent=item.title;
+   const meta=document.createElement("div");meta.className="meta";meta.textContent=[item.incident_id.slice(0,8),item.status,item.severity,item.assignee||"unassigned"].join(" · ");
+   const select=document.createElement("select");
+   ["open","triaged","in_progress","contained","resolved","closed"].forEach(status=>{const o=document.createElement("option");o.value=status;o.textContent=status;o.selected=status===item.status;select.append(o)});
+   const resolution=document.createElement("input");resolution.placeholder="Resolution summary (required to resolve)";resolution.maxLength=4000;
+   const update=document.createElement("button");update.className="secondary";update.textContent="Update case";update.onclick=async()=>{
+    const body={status:select.value};if(resolution.value.trim())body.resolution=resolution.value.trim();
+    const response=await fetch("/api/v1/incidents/"+item.incident_id,{method:"PATCH",headers:requestHeaders({"Content-Type":"application/json"}),body:JSON.stringify(body)});
+    const result=await response.json();if(!response.ok){el("incident-create-status").textContent=result.detail||"Update failed";return;}
+    selectedIncidentId=item.incident_id;el("selected-incident").textContent=item.title+" · "+item.incident_id;await refreshSOC();
+   };
+   const choose=document.createElement("button");choose.className="secondary";choose.textContent="Select case";choose.onclick=()=>{selectedIncidentId=item.incident_id;el("selected-incident").textContent=item.title+" · "+item.incident_id;};
+   d.append(title,meta,select,resolution,update,choose);caseBox.append(d);
+  });
+ }catch(e){alertBox.textContent="Could not load alerts: "+e.message;caseBox.textContent="Could not load cases: "+e.message;}
+}
+el("create-incident").addEventListener("click",async()=>{
+ if(!selectedAlertId){el("incident-create-status").textContent="Select an alert first.";return;}
+ const body={alert_id:selectedAlertId,title:el("incident-title").value,description:el("incident-description").value,severity:"high",assignee:el("incident-assignee").value||null};
+ try{const r=await fetch("/api/v1/incidents",{method:"POST",headers:requestHeaders({"Content-Type":"application/json"}),body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw new Error(data.detail||"HTTP "+r.status);selectedIncidentId=data.incident_id;el("selected-incident").textContent=data.title+" · "+data.incident_id;el("incident-create-status").textContent="Incident created.";await refreshSOC();}catch(e){el("incident-create-status").textContent="Create failed: "+e.message;}
+});
+el("add-evidence").addEventListener("click",async()=>{
+ if(!selectedIncidentId){el("evidence-status").textContent="Select an incident first.";return;}
+ try{const r=await fetch("/api/v1/incidents/"+selectedIncidentId+"/evidence",{method:"POST",headers:requestHeaders({"Content-Type":"application/json"}),body:JSON.stringify({evidence_type:"text",source:el("evidence-source").value,content:el("evidence-content").value})});const data=await r.json();if(!r.ok)throw new Error(data.detail||"HTTP "+r.status);el("evidence-status").textContent="Evidence attached · SHA-256 "+data.content_sha256;el("evidence-content").value="";}catch(e){el("evidence-status").textContent="Evidence failed: "+e.message;}
+});
+el("run-intel-match").addEventListener("click",async()=>{
+ el("intel-status").textContent="Matching recent events…";
+ try{const r=await fetch("/api/v1/intel/match?minutes=15",{method:"POST",headers:requestHeaders()});const data=await r.json();if(!r.ok)throw new Error(data.detail||"HTTP "+r.status);el("intel-status").textContent=data.evaluated_events+" events evaluated · "+data.indicators+" indicators · matches recorded";const box=el("intel-matches");box.replaceChildren();data.new_matches.slice(0,20).forEach(item=>{const d=document.createElement("div");d.className="item";d.textContent=item.indicator_type+": "+item.indicator_value+" · "+item.host+" · "+(item.attack_ids||[]).join(", ");box.append(d)});}catch(e){el("intel-status").textContent="Threat intelligence matching failed: "+e.message;}
+});
+el("soc-refresh").addEventListener("click",refreshSOC);
+\nel("refresh").addEventListener("click",refresh);refresh();refreshSOC();
 </script>
 </body></html>
