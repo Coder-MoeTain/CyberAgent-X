@@ -32,6 +32,15 @@ class Store:
                 )"""
             )
             self._connection.execute(
+                """CREATE TABLE IF NOT EXISTS simulations (
+                    simulation_id TEXT PRIMARY KEY,
+                    project_name TEXT NOT NULL,
+                    scenario_name TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    report_json TEXT NOT NULL
+                )"""
+            )
+            self._connection.execute(
                 """CREATE TABLE IF NOT EXISTS audit_events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     assessment_id TEXT NOT NULL REFERENCES assessments(assessment_id),
@@ -74,6 +83,30 @@ class Store:
                    VALUES (?, ?, ?, ?)""",
                 (assessment_id, event, now, json.dumps(details)),
             )
+
+    def save_simulation(self, simulation_id: str, project_name: str, scenario_name: str, report: dict[str, Any]):
+        now = datetime.now(UTC).isoformat()
+        with self._lock, self._connection:
+            self._connection.execute(
+                "INSERT INTO simulations VALUES (?, ?, ?, ?, ?)",
+                (simulation_id, project_name, scenario_name, now, json.dumps(report)),
+            )
+
+    def get_simulation(self, simulation_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT report_json FROM simulations WHERE simulation_id = ?",
+                (simulation_id,),
+            ).fetchone()
+        return json.loads(row["report_json"]) if row else None
+
+    def list_simulations(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT report_json FROM simulations ORDER BY created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [json.loads(row["report_json"]) for row in rows]
 
     def close(self):
         with self._lock:

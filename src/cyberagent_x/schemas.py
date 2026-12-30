@@ -83,3 +83,62 @@ class AssessmentReport(BaseModel):
     summary: dict[str, int]
     audit_events: list[dict[str, str]]
     ai_analysis: AIAnalysis | None = None
+
+
+class SimulationEventInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    event_id: str = Field(min_length=1, max_length=80)
+    timestamp: str = Field(min_length=1, max_length=80)
+    event_type: Literal[
+        "auth_failure_burst",
+        "suspicious_process_launch",
+        "privilege_change",
+        "sensitive_file_access",
+        "large_outbound_transfer",
+        "security_control_disabled",
+    ]
+    actor: str = Field(min_length=1, max_length=120)
+    asset: str = Field(min_length=1, max_length=120)
+    description: str = Field(min_length=1, max_length=2000)
+    confidence: float = Field(default=0.7, ge=0.0, le=1.0)
+
+
+class SimulationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    project_name: str = Field(min_length=1, max_length=120)
+    scenario_name: str = Field(min_length=1, max_length=120)
+    scope: Scope
+    events: list[SimulationEventInput] = Field(min_length=1, max_length=200)
+
+
+class SimulationAlert(BaseModel):
+    alert_id: str
+    event_id: str
+    timestamp: str
+    stage: str
+    technique_id: str
+    title: str
+    actor: str
+    asset: str
+    severity: Severity
+    confidence: float
+    risk_score: float
+    risk_level: Severity
+    evidence: str
+    recommendations: list[str]
+
+
+class SimulationReport(BaseModel):
+    simulation_id: str
+    project_name: str
+    scenario_name: str
+    status: Literal["completed"]
+    simulated: Literal[True]
+    event_count: int
+    alert_count: int
+    alerts: list[SimulationAlert]
+    summary: dict[str, int]
+    correlated_chains: list[dict[str, Any]]
+    agents_executed: list[str]
+    audit_events: list[dict[str, str]]
+    ai_analysis: AIAnalysis | None = None
