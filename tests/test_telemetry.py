@@ -9,6 +9,7 @@ client = TestClient(app)
 
 def test_telemetry_ingestion_detects_authentication_failure_burst_and_deduplicates():
     prefix = str(uuid4())
+    host = "web-" + prefix[:10]
     events = [
         {
             "event_id": f"{prefix}-{index}",
@@ -16,7 +17,7 @@ def test_telemetry_ingestion_detects_authentication_failure_burst_and_deduplicat
             "source": "test-collector",
             "event_type": "authentication_failure",
             "severity": "medium",
-            "host": "web-01",
+            "host": host,
             "actor": "user-42",
             "message": "Authentication failed",
             "attributes": {},
