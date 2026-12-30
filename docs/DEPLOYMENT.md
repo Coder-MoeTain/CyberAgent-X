@@ -28,6 +28,14 @@ CEF import is currently an HTTP adapter for offline exports or a trusted upstrea
 
 The initial rule pack is intentionally small and deterministic. It must be tuned, measured for false positives/false negatives, and validated against labeled local telemetry before it is used for incident decisions.
 
+## Syslog and Windows Event Log collectors
+
+The API provides an RFC 5424 / RFC 3164 syslog import endpoint and a TLS TCP relay example. The relay binds to loopback by default; change the bind address only on a protected collector host, install a trusted certificate, and restrict inbound TCP/6514 at the host/network firewall. The relay requires TLS 1.2 or newer and forwards upstream using HTTPS certificate validation. It uses a static upstream bearer token, so store that token in a protected service environment and rotate it; do not put it on the command line in shared process listings in a high-security deployment. Prefer a dedicated collector identity and mTLS at a gateway for production.
+
+The Windows Event Log forwarder is a PowerShell example for approved Windows hosts. It requires HTTPS and a bearer token, defaults to System and Application channels, and requires explicit opt-in for the Security channel. Run it as a dedicated least-privilege service identity using Windows Credential Manager/DPAPI or an enterprise secret manager; do not place the token in scheduled-task arguments. The sample uses a lookback window and stable event identifiers, but does not yet implement durable checkpoints, event subscription bookmarks, Windows service packaging, or a signed update channel. Those are required before broad fleet rollout.
+
+These collectors are reference implementations. Validate event coverage, permissions, TLS trust, clock synchronization, retry/backpressure, and duplicate behavior in a staging environment before production use.
+
 ## Network and TLS
 Place the service behind a maintained TLS reverse proxy, restrict inbound access by firewall/VPN, and keep the application port private. Do not expose Uvicorn directly to the public internet. Configure proxy request-size/time limits and trusted proxy behavior deliberately. Keep the dashboard private because it can display sensitive findings.
 
