@@ -300,3 +300,25 @@ class EvidenceRecord(BaseModel):
     content: str
     collected_at: str
     created_at: str
+
+
+class STIXImportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    bundle: dict[str, Any]
+
+
+class ThreatIntelMatch(BaseModel):
+    match_id: str
+    indicator_id: str
+    indicator_type: str
+    indicator_value: str
+    event_id: str
+    host: str
+    severity: Severity
+    attack_ids: list[str]
+    matched_at: str
+
+
+class ThreatIntelImportResponse(BaseModel):
+    imported_count: int
+    skipped_count: int
