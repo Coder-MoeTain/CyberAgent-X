@@ -2,7 +2,13 @@ import json
 
 import pytest
 
-from cyberagent_x.parsers import ImportFormatError, load_findings, parse_sarif, parse_semgrep, parse_zap
+from cyberagent_x.parsers import (
+    ImportFormatError,
+    load_findings,
+    parse_sarif,
+    parse_semgrep,
+    parse_zap,
+)
 
 
 def test_parse_semgrep():

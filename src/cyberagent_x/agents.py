@@ -1,6 +1,6 @@
 """Deterministic defensive agents; no exploit or network execution is performed."""
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import Any, ClassVar
 
 from .schemas import FindingInput
 
@@ -42,7 +42,13 @@ class RiskAgent:
     """Transparent severity/confidence score from 0 to 10."""
 
     name = "risk"
-    BASE = {"critical": 10.0, "high": 8.0, "medium": 5.0, "low": 2.5, "info": 1.0}
+    BASE: ClassVar[dict[str, float]] = {
+        "critical": 10.0,
+        "high": 8.0,
+        "medium": 5.0,
+        "low": 2.5,
+        "info": 1.0,
+    }
 
     def score(self, finding: NormalizedFinding) -> tuple[float, str]:
         score = round(self.BASE[finding.severity] * finding.confidence, 2)
@@ -62,7 +68,7 @@ class RiskAgent:
 class ResponseAgent:
     name = "response"
 
-    GUIDANCE = {
+    GUIDANCE: ClassVar[dict[str, list[str]]] = {
         "CWE-89": [
             "Use parameterized queries or prepared statements.",
             "Add database least-privilege controls.",
@@ -82,14 +88,14 @@ class ResponseAgent:
             "Enforce MFA where appropriate and test authorization separately.",
         ],
     }
-    DEFAULT = [
+    DEFAULT: ClassVar[list[str]] = [
         "Review the evidence manually.",
         "Apply secure coding and configuration practices.",
         "Add a regression test for the reported condition.",
     ]
 
     def run(self, finding: NormalizedFinding) -> list[str]:
-        return self.GUIDANCE.get(finding.cwe or "", self.DEFAULT)
+        return list(self.GUIDANCE.get(finding.cwe or "", self.DEFAULT))
 
 
 class ReportingAgent:
@@ -106,7 +112,13 @@ class ReportingAgent:
 class Orchestrator:
     """Sequential, auditable workflow for supplied evidence only."""
 
-    AGENTS = ["intake", "threat_intel", "risk", "response", "reporting"]
+    AGENTS: ClassVar[list[str]] = [
+        "intake",
+        "threat_intel",
+        "risk",
+        "response",
+        "reporting",
+    ]
 
     def __init__(self):
         self.intake = IntakeAgent()
