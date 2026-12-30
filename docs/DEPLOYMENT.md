@@ -44,6 +44,10 @@ Correlation queries persisted events from the last 15 minutes (bounded to 5,000 
 
 Incidents are created from known alert records and enforce a controlled status flow: open, triaged, in progress, contained, resolved, and closed. Resolution requires an analyst summary. Assignment and status changes create activity records. Evidence records are bounded to 100 KB, redacted for common secrets, and stored with a SHA-256 digest. The digest is an integrity aid, not a digital signature or chain-of-custody attestation. Restrict evidence access, encrypt database volumes and backups, synchronize system clocks, and define legal hold/retention procedures before storing regulated or sensitive evidence. This version does not yet provide immutable WORM storage, external timestamping, evidence export signing, or per-field access controls.
 
+## Threat intelligence and MITRE ATT&CK
+
+STIX 2.1 bundles are imported through the authenticated API. The initial parser accepts IPv4, domain, and SHA-256 file indicators and extracts MITRE ATT&CK technique IDs from explicit STIX `indicates` relationships. It does not infer a technique mapping from an IOC alone. Import only feeds with known provenance; review publisher identity, indicator confidence, valid time, expiry, and licensing. The current integration is not a TAXII client and does not automatically retrieve or update feeds. IOC matching is an analyst-triggered bounded evaluation over recent telemetry; it does not automatically block network traffic or isolate endpoints.
+
 ## Network and TLS
 Place the service behind a maintained TLS reverse proxy, restrict inbound access by firewall/VPN, and keep the application port private. Do not expose Uvicorn directly to the public internet. Configure proxy request-size/time limits and trusted proxy behavior deliberately. Keep the dashboard private because it can display sensitive findings.
 
