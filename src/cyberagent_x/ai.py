@@ -65,7 +65,12 @@ class AIAnalysisAgent:
         )
         response.raise_for_status()
         payload = response.json()
-        content = (payload.get("message") or {}).get("content")
+        if not isinstance(payload, dict):
+            raise TypeError("Ollama response envelope must be an object.")
+        message = payload.get("message") or {}
+        if not isinstance(message, dict):
+            raise TypeError("Ollama message envelope must be an object.")
+        content = message.get("content")
         if not isinstance(content, str):
             raise TypeError("Ollama returned no message content.")
         parsed = json.loads(content)

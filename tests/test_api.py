@@ -97,3 +97,29 @@ def test_assessment_list_endpoint():
     response = client.get("/api/v1/assessments?limit=10")
     assert response.status_code == 200
     assert isinstance(response.json(), list)
+
+
+
+def test_ai_failure_does_not_block_assessment(monkeypatch):
+    import httpx
+
+    from cyberagent_x import api
+
+    monkeypatch.setattr(api.settings, "ai_enabled", True)
+
+    def fail_analysis(findings, summary):
+        raise httpx.ConnectError("local Ollama unavailable")
+
+    monkeypatch.setattr(api.ai_agent, "analyze", fail_analysis)
+    payload = {
+        "project_name": "ai-fallback-fixture",
+        "scope": {"mode": "evidence_only", "authorized": True},
+        "findings": [],
+    }
+    response = client.post("/api/v1/assessments", json=payload)
+    assert response.status_code == 201
+    assert response.json()["ai_analysis"] is None
+    assert any(
+        event["event"] == "ai.analysis.failed"
+        for event in response.json()["audit_events"]
+    )

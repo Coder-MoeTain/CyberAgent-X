@@ -49,3 +49,15 @@ def test_ai_agent_uses_local_ollama_and_validates_output(monkeypatch):
 def test_remote_ollama_host_is_rejected():
     with pytest.raises(ValueError):
         Settings(ai_enabled=True, ollama_base_url="https://example.com")
+
+
+
+def test_ai_agent_rejects_non_object_envelope(monkeypatch):
+    class InvalidResponse(FakeResponse):
+        def json(self):
+            return ["not", "an", "object"]
+
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: InvalidResponse())
+    agent = AIAnalysisAgent(Settings(ai_enabled=True))
+    with pytest.raises(TypeError):
+        agent.analyze([], {})

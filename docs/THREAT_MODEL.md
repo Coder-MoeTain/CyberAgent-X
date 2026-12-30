@@ -21,10 +21,11 @@
 - Relative-path validation for evidence file labels
 - Deterministic scoring and transparent recommendations
 - Local SQLite persistence
+- Best-effort redaction of common credential patterns before persistence and local LLM use
 
 ## Required before production
 - Authentication and role-based access control
-- Secret detection/redaction before persistence
+- More comprehensive secret detection/redaction and independent validation (current regex-based redaction is best-effort only)
 - Upload size/type limits and malware-safe parsing
 - Tenant isolation, encryption at rest, retention controls
 - Prompt-injection-resistant LLM integration and output validation
