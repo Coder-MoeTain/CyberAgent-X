@@ -108,6 +108,10 @@ class Store:
                 "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(2, ?)",
                 (datetime.now(UTC).isoformat(),),
             )
+            self._connection.execute(
+                "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(3, ?)",
+                (datetime.now(UTC).isoformat(),),
+            )
 
     def record_system_event(self, event: str, details: dict[str, Any] | None = None):
         with self._lock, self._connection:
