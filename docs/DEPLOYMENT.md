@@ -23,8 +23,29 @@ Send tokens using `Authorization: Bearer YOUR_TOKEN`. Never put tokens in URLs, 
 ## Network and TLS
 Place the service behind a maintained TLS reverse proxy, restrict inbound access by firewall/VPN, and keep the application port private. Do not expose Uvicorn directly to the public internet. Configure proxy request-size/time limits and trusted proxy behavior deliberately. Keep the dashboard private because it can display sensitive findings.
 
-## Backups and recovery
-Back up SQLite with its online backup API or a consistent filesystem snapshot while the application is quiesced. Encrypt backups, restrict access, define retention and recovery-point objectives, and test restores regularly. Copying a live SQLite file is not a guaranteed consistent backup.
+## Database backup, restore, and retention
+
+The database layer enables SQLite WAL mode and full synchronous durability for file-backed databases. Schema version metadata and an independent system audit stream are initialized automatically.
+
+Create a consistent online backup:
+```bash
+cyberagent-x db-backup --database /var/lib/cyberagent/cyberagent.sqlite3 --output /secure-backups/cyberagent-backup.sqlite3
+```
+Verify integrity and required tables:
+```bash
+cyberagent-x db-check --database /secure-backups/cyberagent-backup.sqlite3
+```
+Restore only after verifying the source and taking a mandatory pre-restore safety backup:
+```bash
+cyberagent-x db-restore --database /var/lib/cyberagent/cyberagent.sqlite3 --input /secure-backups/cyberagent-backup.sqlite3 --pre-restore-backup /secure-backups/pre-restore.sqlite3 --confirm
+```
+Apply retention only after a backup and explicit confirmation:
+```bash
+cyberagent-x db-prune --database /var/lib/cyberagent/cyberagent.sqlite3 --retention-days 180 --keep-latest 100 --backup /secure-backups/pre-retention.sqlite3 --confirm
+```
+Retention deletes older assessment and simulation records while retaining the configured newest records; assessment-linked audit rows are removed with their assessment. A system-level audit record stores the maintenance event. Retention is destructive and must be approved against the organization's legal, regulatory, and incident-response retention policy.
+
+Encrypt backups at rest and in transit, restrict access, define recovery-point and recovery-time objectives, and test restores regularly. The CLI backup is an online SQLite backup, not an encrypted backup service; encryption, off-site replication, scheduling, and restore drills must be supplied by the deployment environment.
 
 ## Operational readiness checklist
 - [ ] TLS, firewall/VPN, and private application network
