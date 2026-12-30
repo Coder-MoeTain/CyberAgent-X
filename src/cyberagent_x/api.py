@@ -25,6 +25,7 @@ from .schemas import (
     SimulationReport,
     SimulationRequest,
     SyslogImportRequest,
+    TelemetryAlert,
     TelemetryBatchRequest,
     TelemetryIngestResponse,
 )
