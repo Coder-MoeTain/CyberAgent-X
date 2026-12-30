@@ -4,8 +4,6 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from .schemas import TelemetryAlert
-
 
 class CorrelationEngine:
     """Transparent correlation rules over persisted normalized events."""
