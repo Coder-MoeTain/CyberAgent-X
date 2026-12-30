@@ -1,5 +1,5 @@
-from cyberagent_x.security import redact_text, sanitize_findings
 from cyberagent_x.schemas import FindingInput
+from cyberagent_x.security import redact_text, sanitize_findings
 
 
 def test_redact_text_removes_common_secrets():
