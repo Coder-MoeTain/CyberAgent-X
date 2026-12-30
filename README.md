@@ -92,4 +92,6 @@ GitHub Actions runs the same checks on Python 3.11 and 3.12. Check Actions for t
 - [Scanner import guide](docs/SCANNER_IMPORTS.md)
 - [Risk scoring](docs/RISK_SCORING.md)
 
-Secret redaction is best-effort and cannot guarantee removal of every credential format; manually inspect and redact sensitive reports before import.\n\nThis is a research and lab platform, not a production SOC product. Do not expose the unauthenticated development API to the public internet. Production use requires authentication, RBAC, secret redaction, migrations, monitoring, retention controls, and a security review.
+Secret redaction is best-effort and cannot guarantee removal of every credential format; manually inspect and redact sensitive reports before import.
+
+This is a research and lab platform, not a production SOC product. Do not expose the unauthenticated development API to the public internet. Production use requires authentication, RBAC, secret redaction, migrations, monitoring, retention controls, and a security review.
