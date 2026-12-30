@@ -56,7 +56,7 @@ incident_status_filter = Query(default=None)
 incident_list_limit = Query(default=100, ge=1, le=500)
 app = FastAPI(
     title="CyberAgent-X API",
-    version="0.13.0",
+    version="0.14.0",
     description="Authorization-first defensive multi-agent security operations API.",
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -80,7 +80,7 @@ def dashboard():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "cyberagent-x", "version": "0.13.0"}
+    return {"status": "ok", "service": "cyberagent-x", "version": "0.14.0"}
 
 
 def _run_assessment(request: AssessmentRequest) -> AssessmentReport:
@@ -285,7 +285,7 @@ def create_incident(request: IncidentCreateRequest, principal: Principal | None 
         "created_at": now,
     }
     try:
-        return store.create_incident(incident, principal.role if principal else "local-operator")
+        return store.create_incident(incident, principal.subject if principal else "local-operator")
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=409, detail="An incident already exists for this alert.") from exc
 
