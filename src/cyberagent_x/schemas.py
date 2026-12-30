@@ -249,3 +249,54 @@ class SyslogImportRequest(BaseModel):
         if any(not line.strip() or len(line) > 8192 for line in value):
             raise ValueError("syslog lines must be non-empty and no longer than 8192 characters")
         return value
+
+
+IncidentStatus = Literal["open", "triaged", "in_progress", "contained", "resolved", "closed"]
+
+
+class IncidentCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    alert_id: str = Field(min_length=1, max_length=120)
+    title: str = Field(min_length=1, max_length=240)
+    severity: Severity
+    description: str = Field(min_length=1, max_length=4000)
+    assignee: str | None = Field(default=None, max_length=120)
+
+
+class IncidentUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: IncidentStatus | None = None
+    assignee: str | None = Field(default=None, max_length=120)
+    resolution: str | None = Field(default=None, max_length=4000)
+
+
+class EvidenceCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    evidence_type: Literal["text", "json", "log", "reference"]
+    source: str = Field(min_length=1, max_length=240)
+    content: str = Field(min_length=1, max_length=100000)
+    collected_at: str | None = Field(default=None, max_length=80)
+
+
+class IncidentRecord(BaseModel):
+    incident_id: str
+    alert_id: str
+    title: str
+    severity: Severity
+    description: str
+    status: IncidentStatus
+    assignee: str | None
+    resolution: str | None
+    created_at: str
+    updated_at: str
+
+
+class EvidenceRecord(BaseModel):
+    evidence_id: str
+    incident_id: str
+    evidence_type: str
+    source: str
+    content_sha256: str
+    content: str
+    collected_at: str
+    created_at: str
