@@ -72,6 +72,14 @@ The service verifies the JWT signature using the provider JWKS, issuer, audience
 
 Supported role claims are `admin`, `soc_manager`, `analyst`, `responder`, `auditor`, and `viewer`. Admin has full access; SOC manager/analyst/responder can perform operational writes; auditor/viewer are read-only. This is coarse role-based API authorization, not yet resource/tenant/field-level ABAC. Validate role claim format and MFA claim behavior with your actual IdP before enabling production. Do not trust unverified custom claims or use ID tokens where the provider's access-token profile is required.
 
+## Health, metrics, and container hardening
+
+Use `GET /health/live` for process liveness and `GET /health/ready` for database readiness. The readiness probe executes SQLite quick_check and reports schema version plus operational counts. Scrape `GET /metrics` using a read-authorized bearer token; metrics include HTTP request totals and latency histograms labeled by method, route template, and status. Keep the metrics endpoint on a trusted monitoring network and avoid exposing it publicly.
+
+The Docker image runs as a non-root user. Compose enables a read-only root filesystem, drops Linux capabilities, enables no-new-privileges, mounts a small noexec /tmp, and retains a writable persistent data volume. The included Compose file binds the API to loopback and is intended for a single node.
+
+The present database backend is SQLite. The service is not safe to scale horizontally by sharing its database file. PostgreSQL HA, a durable distributed queue, object-storage evidence, and tested multi-node failover are not yet implemented. Follow [HA architecture](HA_ARCHITECTURE.md) before designing a multi-node rollout.
+
 ## Network and TLS
 Place the service behind a maintained TLS reverse proxy, restrict inbound access by firewall/VPN, and keep the application port private. Do not expose Uvicorn directly to the public internet. Configure proxy request-size/time limits and trusted proxy behavior deliberately. Keep the dashboard private because it can display sensitive findings.
 
