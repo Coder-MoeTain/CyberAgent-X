@@ -37,6 +37,9 @@ def test_assessment_pipeline_and_persistence():
     fetched = client.get(f"/api/v1/assessments/{report['assessment_id']}")
     assert fetched.status_code == 200
     assert fetched.json()["assessment_id"] == report["assessment_id"]
+    exported = client.get(f"/api/v1/assessments/{report['assessment_id']}/export")
+    assert exported.status_code == 200
+    assert exported.json()["assessment_id"] == report["assessment_id"]
 
 
 def test_scanner_import_endpoint():
