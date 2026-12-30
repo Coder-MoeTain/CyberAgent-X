@@ -45,6 +45,31 @@ button{border:0;border-radius:10px;background:var(--accent);color:#071326;paddin
 </section>
 </div>
 <section class="panel" style="margin-top:18px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h2>SOC Operations Center</h2><button class="secondary" id="soc-refresh" style="margin:0">Refresh SOC</button></div>
+<div class="sub">Live alert and incident records from the connected CyberAgent-X API. This panel shows operational records, not fabricated demo data.</div>
+<div id="soc-stats" class="stats"><div class="stat"><b>—</b><span>Open alerts</span></div><div class="stat"><b>—</b><span>Cases</span></div><div class="stat"><b>—</b><span>Active cases</span></div></div>
+<div class="grid">
+<section><h2>Alert queue</h2><div id="alert-queue" class="muted">Apply an API token to load alerts.</div></section>
+<section><h2>Incident cases</h2><div id="incident-queue" class="muted">Apply an API token to load cases.</div></section>
+</div>
+<div class="grid" style="margin-top:18px">
+<section><h2>Create incident from selected alert</h2>
+<div id="selected-alert" class="meta">No alert selected</div>
+<label for="incident-title">Incident title</label><input id="incident-title" maxlength="200" value="Security alert investigation">
+<label for="incident-description">Description</label><textarea id="incident-description" style="min-height:90px" maxlength="4000"></textarea>
+<label for="incident-assignee">Assignee</label><input id="incident-assignee" maxlength="120" placeholder="Analyst username">
+<button id="create-incident">Create incident</button><div id="incident-create-status" class="status" role="status"></div>
+</section>
+<section><h2>Attach evidence to selected case</h2>
+<div id="selected-incident" class="meta">No incident selected</div>
+<label for="evidence-source">Evidence source</label><input id="evidence-source" maxlength="200" value="SOC analyst note">
+<label for="evidence-content">Evidence content</label><textarea id="evidence-content" style="min-height:90px" maxlength="20000"></textarea>
+<button id="add-evidence">Attach evidence</button><div id="evidence-status" class="status" role="status"></div>
+</section>
+</div>
+<div style="margin-top:18px"><h2>Threat intelligence matching</h2><div class="sub">Match recent ingested telemetry against imported indicators.</div><button id="run-intel-match">Match recent events</button><div id="intel-status" class="status" role="status"></div><div id="intel-matches"></div></div>
+</section>
+<section class="panel" style="margin-top:18px">
 <h2>Synthetic attack-lifecycle simulation</h2>
 <div class="sub">Run a data-only scenario through detection and correlation agents. This does not execute attacks, run payloads, or send network traffic.</div>
 <label for="scenario-json">Scenario JSON</label>
