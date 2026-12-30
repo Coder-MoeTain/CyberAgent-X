@@ -280,9 +280,10 @@ class Store:
             )
         return counts
 
-    def ingest_telemetry(self, events: list[dict[str, Any]]) -> tuple[int, int]:
+    def ingest_telemetry(self, events: list[dict[str, Any]]) -> tuple[int, int, list[str]]:
         now = datetime.now(UTC).isoformat()
         inserted = 0
+        accepted_ids = []
         with self._lock, self._connection:
             for event in events:
                 cursor = self._connection.execute(
@@ -296,11 +297,13 @@ class Store:
                     ),
                 )
                 inserted += cursor.rowcount
+                if cursor.rowcount == 1:
+                    accepted_ids.append(event["event_id"])
             self._connection.execute(
                 "INSERT INTO system_audit_events(event, created_at, details_json) VALUES (?, ?, ?)",
                 ("telemetry.ingested", now, json.dumps({"received": len(events), "accepted": inserted})),
             )
-        return inserted, len(events) - inserted
+        return inserted, len(events) - inserted, accepted_ids
 
     def save_telemetry_alerts(self, alerts: list[dict[str, Any]]):
         now = datetime.now(UTC).isoformat()
