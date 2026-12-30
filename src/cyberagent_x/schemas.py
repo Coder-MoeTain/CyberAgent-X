@@ -1,0 +1,66 @@
+"""Validated API and agent data contracts."""
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+Severity = Literal["critical", "high", "medium", "low", "info"]
+
+
+class Scope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: Literal["source_only", "evidence_only", "isolated_lab"] = "source_only"
+    authorized: bool
+    target_label: str = Field(default="local-project", min_length=1, max_length=120)
+
+
+class FindingInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1, max_length=80)
+    title: str = Field(min_length=1, max_length=240)
+    cwe: str | None = Field(default=None, pattern=r"^CWE-[0-9]{1,5}$")
+    severity: Severity
+    confidence: float = Field(ge=0.0, le=1.0)
+    source: str = Field(min_length=1, max_length=80)
+    evidence: str = Field(min_length=1, max_length=4000)
+    file_path: str | None = Field(default=None, max_length=500)
+
+    @field_validator("file_path")
+    @classmethod
+    def reject_absolute_or_traversal_path(cls, value: str | None) -> str | None:
+        if value and (value.startswith(("/", "\\")) or ".." in value.replace("\\", "/").split("/")):
+            raise ValueError("file_path must be a relative path without traversal")
+        return value
+
+
+class AssessmentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    project_name: str = Field(min_length=1, max_length=120)
+    scope: Scope
+    findings: list[FindingInput] = Field(default_factory=list, max_length=500)
+
+
+class AgentFinding(BaseModel):
+    id: str
+    title: str
+    cwe: str | None
+    severity: Severity
+    confidence: float
+    source: str
+    evidence: str
+    file_path: str | None
+    risk_score: float
+    risk_level: Severity
+    threat_mappings: list[str]
+    recommendations: list[str]
+
+
+class AssessmentReport(BaseModel):
+    assessment_id: str
+    project_name: str
+    status: Literal["completed"]
+    scope_mode: str
+    agents_executed: list[str]
+    finding_count: int
+    findings: list[AgentFinding]
+    summary: dict[str, int]
+    audit_events: list[dict[str, str]]
