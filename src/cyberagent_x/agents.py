@@ -32,8 +32,10 @@ class ThreatIntelAgent:
     def run(self, finding: NormalizedFinding) -> list[str]:
         if finding.cwe:
             return [
-                f"{finding.cwe} is a weakness classification; map ATT&CK techniques "
-                "only when separate behavioral evidence supports the mapping."
+                (
+                    f"{finding.cwe} is a weakness classification; map ATT&CK techniques "
+                    "only when separate behavioral evidence supports the mapping."
+                )
             ]
         return ["No CWE identifier supplied; manual threat-context review is required."]
 
