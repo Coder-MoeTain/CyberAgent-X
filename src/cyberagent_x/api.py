@@ -37,7 +37,12 @@ from .schemas import (
     TelemetryBatchRequest,
     TelemetryIngestResponse,
 )
-from .security import redact_text, sanitize_findings, sanitize_simulation_events, sanitize_telemetry_events
+from .security import (
+    redact_text,
+    sanitize_findings,
+    sanitize_simulation_events,
+    sanitize_telemetry_events,
+)
 from .simulation import ScenarioSimulator
 from .storage import Store
 from .syslog import parse_syslog_lines
