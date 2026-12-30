@@ -6,7 +6,7 @@ CyberAgent-X is an authorization-first defensive assessment platform. It imports
 ## Safety boundary
 The application does not exploit targets, execute imported code, generate malware, steal credentials, evade detection, persist on systems, exfiltrate data, or scan arbitrary networks. Scanner execution is performed separately by the operator in an authorized environment; CyberAgent-X imports resulting report files. ZAP reports should come from passive or explicitly authorized isolated-lab assessments.
 
-## Features in v0.8.0
+## Features in v0.9.0
 - Local dashboard for scanner report import and assessment review
 - FastAPI API: health, create/import/list/retrieve/export assessments
 - Optional local Ollama AI analysis for defensive summaries
@@ -21,6 +21,8 @@ The application does not exploit targets, execute imported code, generate malwar
 - SQLite WAL/full-synchronous persistence, schema version metadata, and independent system audit events
 - Authenticated normalized telemetry ingestion API with event de-duplication and deterministic detection alerts
 - CEF (Common Event Format) offline/gateway import adapter
+- RFC 5424 / RFC 3164 syslog import and TLS TCP relay collector
+- Windows Event Log HTTPS forwarder and normalized event API
 - Telemetry secret redaction and retention across assessments, simulations, events, and alerts
 - Online database backup, integrity verification, restore with pre-restore safety backup, and explicit retention CLI
 - Pytest suite and GitHub Actions matrix for Python 3.11/3.12
@@ -48,6 +50,16 @@ Production mode refuses to start unless authentication is enabled and unique adm
 docker compose up --build -d
 ```
 Open http://127.0.0.1:8000. The service is published on loopback only. See [deployment notes](docs/DEPLOYMENT.md).
+
+## Syslog and Windows collectors
+
+The API accepts RFC 5424 / RFC 3164 syslog through `POST /api/v1/telemetry/syslog` and normalized Windows Event Log batches through `POST /api/v1/telemetry/windows-events`. A TLS TCP relay is available at `collectors/syslog_tls_relay.py`; it requires a TLS certificate/key and forwards to an HTTPS API. Example:
+
+```bash
+python collectors/syslog_tls_relay.py --listen 10.0.0.10 --port 6514 --cert /etc/cyberagent/syslog.crt --key /etc/cyberagent/syslog.key --api-url https://soc.example --api-token "$CYBERAGENT_COLLECTOR_TOKEN"
+```
+
+On Windows, run `collectors/windows-eventlog-forwarder.ps1` from an approved endpoint with an analyst/collector token and HTTPS API URL. Use a dedicated least-privilege service identity, protected secret storage, and controlled task scheduling. The script collects bounded recent System/Application events (Security channel is opt-in) and relies on stable event IDs for de-duplication. Review channel permissions and local privacy policy before enabling Security log collection.
 
 ## Normalized telemetry ingestion
 
