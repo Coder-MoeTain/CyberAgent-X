@@ -13,8 +13,15 @@ from .agents import Orchestrator
 from .ai import AIAnalysisAgent
 from .config import get_settings
 from .parsers import ImportFormatError, parse_sarif, parse_semgrep, parse_zap
-from .schemas import AssessmentReport, AssessmentRequest, ScannerImportRequest
-from .security import sanitize_findings
+from .schemas import (
+    AssessmentReport,
+    AssessmentRequest,
+    ScannerImportRequest,
+    SimulationReport,
+    SimulationRequest,
+)
+from .security import sanitize_findings, sanitize_simulation_events
+from .simulation import ScenarioSimulator
 from .storage import Store
 
 app = FastAPI(
@@ -26,6 +33,7 @@ settings = get_settings()
 store = Store(settings.database_path)
 orchestrator = Orchestrator()
 ai_agent = AIAnalysisAgent(settings)
+simulator = ScenarioSimulator()
 DASHBOARD_FILE = Path(__file__).resolve().parent / "web" / "index.html"
 
 
@@ -119,6 +127,72 @@ def import_scanner_report(
         scope=request.scope,
         findings=findings,
     ))
+
+
+@app.post("/api/v1/simulations", response_model=SimulationReport, status_code=201)
+def create_simulation(request: SimulationRequest):
+    if not request.scope.authorized:
+        raise HTTPException(status_code=403, detail="An explicitly authorized lab scope is required.")
+    if request.scope.mode != "isolated_lab":
+        raise HTTPException(status_code=422, detail="Synthetic simulations require scope.mode=isolated_lab.")
+    safe_events, redaction_count = sanitize_simulation_events(request.events)
+    alerts, chains, summary = simulator.run(safe_events)
+    simulation_id = str(uuid4())
+    audit_events = [
+        {"event": "simulation.accepted", "timestamp": datetime.now(UTC).isoformat()},
+        {"event": "synthetic.events.processed", "timestamp": datetime.now(UTC).isoformat()},
+    ]
+    if redaction_count:
+        audit_events.append({
+            "event": "simulation.secrets_redacted",
+            "timestamp": datetime.now(UTC).isoformat(),
+            "count": str(redaction_count),
+        })
+    ai_analysis = None
+    if settings.ai_enabled:
+        try:
+            ai_analysis = ai_agent.analyze(alerts, summary)
+            audit_events.append({
+                "event": "ai.analysis.completed",
+                "timestamp": datetime.now(UTC).isoformat(),
+            })
+        except (httpx.HTTPError, ValueError, TypeError, KeyError):
+            audit_events.append({
+                "event": "ai.analysis.failed",
+                "timestamp": datetime.now(UTC).isoformat(),
+            })
+    agents = simulator.AGENTS + (["local_ai_analysis"] if ai_analysis else [])
+    audit_events.append({"event": "simulation.completed", "timestamp": datetime.now(UTC).isoformat()})
+    report = SimulationReport(
+        simulation_id=simulation_id,
+        project_name=request.project_name,
+        scenario_name=request.scenario_name,
+        status="completed",
+        simulated=True,
+        event_count=len(safe_events),
+        alert_count=len(alerts),
+        alerts=alerts,
+        summary=summary,
+        correlated_chains=chains,
+        agents_executed=agents,
+        audit_events=audit_events,
+        ai_analysis=ai_analysis,
+    )
+    store.save_simulation(simulation_id, request.project_name, request.scenario_name, report.model_dump())
+    return report
+
+
+@app.get("/api/v1/simulations", response_model=list[SimulationReport])
+def list_simulations(limit: int = Query(default=20, ge=1, le=100)):
+    return store.list_simulations(limit)
+
+
+@app.get("/api/v1/simulations/{simulation_id}", response_model=SimulationReport)
+def get_simulation(simulation_id: str):
+    report = store.get_simulation(simulation_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="Simulation not found.")
+    return report
 
 
 @app.get("/api/v1/assessments", response_model=list[AssessmentReport])
