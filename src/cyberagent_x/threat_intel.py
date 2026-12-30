@@ -69,3 +69,36 @@ def parse_stix_bundle(bundle: dict[str, Any]) -> list[ThreatIndicator]:
             valid_until=item.get("valid_until"),
         ))
     return result
+
+
+def match_telemetry_events(events: list[dict[str, Any]], indicators: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Match imported indicators against bounded normalized event fields."""
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    matches = []
+    for event in events:
+        message = event.get("message", "").lower()
+        candidates = {
+            str(event.get("source_ip") or "").lower(),
+            str(event.get("destination_ip") or "").lower(),
+            message,
+            *(str(value).lower() for value in event.get("attributes", {}).values()),
+        }
+        for indicator in indicators:
+            value = indicator["value"].lower()
+            matched = False
+            if indicator["indicator_type"] == "ipv4":
+                matched = value in candidates or bool(re.search(r"(?<![0-9.])" + re.escape(value) + r"(?![0-9.])", message))
+            elif indicator["indicator_type"] in {"domain", "sha256"}:
+                matched = any(value in candidate for candidate in candidates)
+            if matched:
+                matches.append({
+                    "match_id": str(uuid4()),
+                    "indicator_id": indicator["indicator_id"],
+                    "event_id": event["event_id"],
+                    "host": event["host"],
+                    "matched_at": datetime.now(UTC).isoformat(),
+                    "attack_ids": indicator["attack_ids"],
+                })
+    return matches
