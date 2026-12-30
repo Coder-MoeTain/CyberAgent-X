@@ -1,0 +1,106 @@
+"""Deterministic defensive agents; no exploit or network execution is performed."""
+from dataclasses import asdict, dataclass
+from typing import Any
+from .schemas import FindingInput
+
+
+@dataclass
+class NormalizedFinding:
+    id: str
+    title: str
+    cwe: str | None
+    severity: str
+    confidence: float
+    source: str
+    evidence: str
+    file_path: str | None
+
+
+class IntakeAgent:
+    name = "intake"
+
+    def run(self, findings: list[FindingInput]) -> list[NormalizedFinding]:
+        return [NormalizedFinding(**item.model_dump()) for item in findings]
+
+
+class ThreatIntelAgent:
+    name = "threat_intel"
+
+    CWE_TO_TACTICS = {
+        "CWE-89": ["TA0001: Initial Access (context-dependent)", "TA0009: Collection (context-dependent)"],
+        "CWE-79": ["TA0001: Initial Access (context-dependent)", "TA0009: Collection (context-dependent)"],
+        "CWE-22": ["TA0001: Initial Access (context-dependent)"],
+        "CWE-287": ["TA0001: Initial Access (context-dependent)"],
+    }
+
+    def run(self, finding: NormalizedFinding) -> list[str]:
+        # These are contextual references, not assertions that a technique occurred.
+        return self.CWE_TO_TACTICS.get(finding.cwe or "", [])
+
+
+class RiskAgent:
+    name = "risk"
+
+    BASE = {"critical": 10.0, "high": 8.0, "medium": 5.0, "low": 2.5, "info": 1.0}
+
+    def score(self, finding: NormalizedFinding) -> tuple[float, str]:
+        score = round(self.BASE[finding.severity] * finding.confidence, 2)
+        if score >= 8:
+            level = "critical" if finding.severity == "critical" else "high"
+        elif score >= 4:
+            level = "medium"
+        elif score >= 1.5:
+            level = "low"
+        else:
+            level = "info"
+        return score, level
+
+
+class ResponseAgent:
+    name = "response"
+
+    GUIDANCE = {
+        "CWE-89": ["Use parameterized queries or prepared statements.", "Add database least-privilege controls.", "Add regression tests for untrusted input."],
+        "CWE-79": ["Apply context-aware output encoding.", "Use a restrictive Content Security Policy as defense in depth.", "Add tests for untrusted output contexts."],
+        "CWE-22": ["Canonicalize and constrain paths to an approved base directory.", "Reject traversal sequences and test platform-specific path behavior."],
+        "CWE-287": ["Use a vetted authentication framework.", "Enforce MFA where appropriate and test authorization separately."],
+    }
+    DEFAULT = ["Review the evidence manually.", "Apply secure coding and configuration practices.", "Add a regression test for the reported condition."]
+
+    def run(self, finding: NormalizedFinding) -> list[str]:
+        return self.GUIDANCE.get(finding.cwe or "", self.DEFAULT)
+
+
+class ReportingAgent:
+    name = "reporting"
+
+    def run(self, items: list[dict[str, Any]]) -> dict[str, int]:
+        levels = ("critical", "high", "medium", "low", "info")
+        return {level: sum(1 for item in items if item["risk_level"] == level) for level in levels}
+
+
+class Orchestrator:
+    """Sequential, auditable workflow for supplied evidence only."""
+
+    AGENTS = ["intake", "threat_intel", "risk", "response", "reporting"]
+
+    def __init__(self):
+        self.intake = IntakeAgent()
+        self.threat = ThreatIntelAgent()
+        self.risk = RiskAgent()
+        self.response = ResponseAgent()
+        self.reporting = ReportingAgent()
+
+    def execute(self, findings: list[FindingInput]) -> tuple[list[dict[str, Any]], dict[str, int]]:
+        normalized = self.intake.run(findings)
+        results = []
+        for finding in normalized:
+            score, level = self.risk.score(finding)
+            results.append({
+                **asdict(finding),
+                "risk_score": score,
+                "risk_level": level,
+                "threat_mappings": self.threat.run(finding),
+                "recommendations": self.response.run(finding),
+            })
+        return results, self.reporting.run(results)
