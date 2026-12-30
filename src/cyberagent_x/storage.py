@@ -273,7 +273,40 @@ class Store:
                 self._connection.executemany(
                     "DELETE FROM simulations WHERE simulation_id = ?", [(item,) for item in sim_ids]
                 )
-            counts = {"assessments_deleted": len(old_ids), "simulations_deleted": len(sim_ids)}
+            old_event_ids = [
+                row[0] for row in self._connection.execute(
+                    """SELECT event_id FROM telemetry_events
+                       WHERE received_at < ?
+                       AND event_id NOT IN (
+                           SELECT event_id FROM telemetry_events ORDER BY received_at DESC LIMIT ?
+                       )""",
+                    (cutoff, keep_latest),
+                ).fetchall()
+            ]
+            if old_event_ids:
+                self._connection.executemany(
+                    "DELETE FROM telemetry_events WHERE event_id = ?", [(item,) for item in old_event_ids]
+                )
+            old_alert_ids = [
+                row[0] for row in self._connection.execute(
+                    """SELECT alert_id FROM telemetry_alerts
+                       WHERE created_at < ?
+                       AND alert_id NOT IN (
+                           SELECT alert_id FROM telemetry_alerts ORDER BY created_at DESC LIMIT ?
+                       )""",
+                    (cutoff, keep_latest),
+                ).fetchall()
+            ]
+            if old_alert_ids:
+                self._connection.executemany(
+                    "DELETE FROM telemetry_alerts WHERE alert_id = ?", [(item,) for item in old_alert_ids]
+                )
+            counts = {
+                "assessments_deleted": len(old_ids),
+                "simulations_deleted": len(sim_ids),
+                "telemetry_events_deleted": len(old_event_ids),
+                "telemetry_alerts_deleted": len(old_alert_ids),
+            }
             self._connection.execute(
                 "INSERT INTO system_audit_events(event, created_at, details_json) VALUES (?, ?, ?)",
                 ("database.retention.pruned", datetime.now(UTC).isoformat(), json.dumps(counts)),
