@@ -68,3 +68,16 @@ def test_telemetry_rejects_invalid_timestamp_and_extra_fields():
     base["timestamp"] = "2026-12-30T10:00:00Z"
     base["unexpected"] = "not allowed"
     assert client.post("/api/v1/telemetry/events", json={"events": [base]}).status_code == 422
+
+
+def test_telemetry_batch_rejects_repeated_event_ids():
+    event = {
+        "event_id": "same-id",
+        "timestamp": "2026-12-30T10:00:00Z",
+        "source": "test-collector",
+        "event_type": "process_execution",
+        "host": "host-01",
+        "message": "process started",
+    }
+    response = client.post("/api/v1/telemetry/events", json={"events": [event, event]})
+    assert response.status_code == 422
