@@ -194,7 +194,7 @@ class Store:
                 incoming.backup(self._connection)
             finally:
                 incoming.close()
-            self._connection.execute("PRAGMA foreign_keys = ON")
+            self._initialize()
         self.record_system_event("database.restore.completed", {"source": str(source)})
         return verification
 
