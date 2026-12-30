@@ -33,6 +33,8 @@ from .schemas import (
     SimulationReport,
     SimulationRequest,
     SyslogImportRequest,
+    STIXImportRequest,
+    ThreatIntelImportResponse,
     TelemetryAlert,
     TelemetryBatchRequest,
     TelemetryIngestResponse,
@@ -44,6 +46,7 @@ from .security import (
     sanitize_telemetry_events,
 )
 from .simulation import ScenarioSimulator
+from .threat_intel import ThreatIndicator, match_telemetry_events, parse_stix_bundle
 from .storage import Store
 from .syslog import parse_syslog_lines
 
@@ -53,7 +56,7 @@ incident_status_filter = Query(default=None)
 incident_list_limit = Query(default=100, ge=1, le=500)
 app = FastAPI(
     title="CyberAgent-X API",
-    version="0.11.0",
+    version="0.12.0",
     description="Authorization-first defensive multi-agent security operations API.",
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -77,7 +80,7 @@ def dashboard():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "cyberagent-x", "version": "0.11.0"}
+    return {"status": "ok", "service": "cyberagent-x", "version": "0.12.0"}
 
 
 def _run_assessment(request: AssessmentRequest) -> AssessmentReport:
@@ -365,6 +368,51 @@ def list_incident_activity(incident_id: str):
     if store.get_incident(incident_id) is None:
         raise HTTPException(status_code=404, detail="Incident not found.")
     return store.list_incident_activity(incident_id)
+
+
+
+@app.post(
+    "/api/v1/intel/stix",
+    response_model=ThreatIntelImportResponse,
+    status_code=202,
+    dependencies=[Depends(write_access)],
+)
+def import_stix_intelligence(request: STIXImportRequest):
+    """Import a bounded STIX 2.1 bundle with supported IOC patterns and ATT&CK links."""
+    try:
+        parsed = parse_stix_bundle(request.bundle)
+    except (ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid STIX bundle: {exc}") from exc
+    indicators = []
+    for item in parsed:
+        payload = item.model_dump()
+        payload["indicator_id"] = str(uuid4())
+        indicators.append(payload)
+    inserted = store.save_threat_indicators(indicators)
+    return ThreatIntelImportResponse(
+        imported_count=inserted,
+        skipped_count=max(0, len(request.bundle.get("objects", [])) - len(indicators)),
+    )
+
+
+@app.get("/api/v1/intel/indicators", dependencies=[Depends(read_access)])
+def list_threat_indicators(limit: int = Query(default=500, ge=1, le=2000)):
+    return store.list_threat_indicators(limit)
+
+
+@app.post("/api/v1/intel/match", dependencies=[Depends(write_access)])
+def match_threat_intelligence(minutes: int = Query(default=15, ge=1, le=1440)):
+    events = store.recent_telemetry_events(minutes=minutes)
+    indicators = store.list_threat_indicators()
+    matches = match_telemetry_events(events, indicators)
+    store.save_threat_matches(matches)
+    return {"evaluated_events": len(events), "indicators": len(indicators),
+            "new_matches": store.list_threat_matches(500)}
+
+
+@app.get("/api/v1/intel/matches", dependencies=[Depends(read_access)])
+def list_threat_matches(limit: int = Query(default=100, ge=1, le=500)):
+    return store.list_threat_matches(limit)
 
 
 @app.get("/api/v1/telemetry/events", dependencies=[Depends(read_access)])
