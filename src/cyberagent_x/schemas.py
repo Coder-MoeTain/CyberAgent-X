@@ -142,3 +142,74 @@ class SimulationReport(BaseModel):
     agents_executed: list[str]
     audit_events: list[dict[str, str]]
     ai_analysis: AIAnalysis | None = None
+
+
+class TelemetryEventInput(BaseModel):
+    """Normalized defensive telemetry event; raw payloads must be sanitized upstream."""
+    model_config = ConfigDict(extra="forbid")
+    event_id: str = Field(min_length=1, max_length=120)
+    timestamp: str = Field(min_length=1, max_length=80)
+    source: str = Field(min_length=1, max_length=120)
+    event_type: Literal[
+        "authentication_failure",
+        "malware_detected",
+        "privilege_escalation",
+        "suspicious_process",
+        "network_connection",
+        "data_transfer",
+        "security_control_disabled",
+        "file_integrity_change",
+        "dns_query",
+        "process_execution",
+        "account_created",
+    ]
+    severity: Severity = "info"
+    host: str = Field(min_length=1, max_length=255)
+    actor: str | None = Field(default=None, max_length=120)
+    source_ip: str | None = Field(default=None, max_length=64)
+    destination_ip: str | None = Field(default=None, max_length=64)
+    message: str = Field(min_length=1, max_length=4000)
+    attributes: dict[str, str] = Field(default_factory=dict, max_length=20)
+
+    @field_validator("timestamp")
+    @classmethod
+    def validate_timestamp(cls, value: str) -> str:
+        from datetime import datetime
+        try:
+            datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("timestamp must be ISO-8601") from exc
+        return value
+
+    @field_validator("attributes")
+    @classmethod
+    def bound_attributes(cls, value: dict[str, str]) -> dict[str, str]:
+        if any(len(key) > 80 or len(item) > 500 for key, item in value.items()):
+            raise ValueError("attribute keys or values exceed the allowed length")
+        return value
+
+
+class TelemetryBatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    events: list[TelemetryEventInput] = Field(min_length=1, max_length=500)
+
+
+class TelemetryAlert(BaseModel):
+    alert_id: str
+    rule_id: str
+    title: str
+    severity: Severity
+    host: str
+    actor: str | None
+    event_count: int
+    first_seen: str
+    last_seen: str
+    evidence_event_ids: list[str]
+    recommendations: list[str]
+
+
+class TelemetryIngestResponse(BaseModel):
+    accepted_count: int
+    duplicate_count: int
+    alert_count: int
+    alerts: list[TelemetryAlert]
