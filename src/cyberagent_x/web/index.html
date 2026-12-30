@@ -23,6 +23,7 @@ button{border:0;border-radius:10px;background:var(--accent);color:#071326;paddin
 </head>
 <body><main>
 <header class="top"><div class="brand"><div class="mark">CX</div><div><h1>CyberAgent-X</h1><div class="sub">Multi-agent defensive security assessment</div></div></div><span class="pill">LOCAL EVIDENCE MODE</span></header>
+<section class="panel" style="margin-bottom:18px"><label for="api-token">API bearer token (kept in page memory only)</label><div style="display:flex;gap:8px"><input id="api-token" type="password" autocomplete="off" placeholder="Paste analyst or viewer token"><button id="apply-token" class="secondary" style="margin:0">Apply token</button></div><div class="sub">The token is not saved in browser storage. Clear it by refreshing or closing this page.</div></section>
 <div class="grid">
 <section class="panel">
 <h2>Import scanner report</h2>
@@ -65,9 +66,12 @@ button{border:0;border-radius:10px;background:var(--accent);color:#071326;paddin
 </main>
 <script>
 const el=id=>document.getElementById(id);
+let apiToken="";
+const requestHeaders=(extra={})=>({...extra,...(apiToken?{"Authorization":"Bearer "+apiToken}:{})});
+el("apply-token").addEventListener("click",()=>{apiToken=el("api-token").value.trim();el("status").textContent="Token applied to this page session.";refresh();});
 async function refresh(){
  const box=el("assessments");box.textContent="Loading…";
- try{const r=await fetch("/api/v1/assessments?limit=20");if(!r.ok)throw new Error("HTTP "+r.status);
+ try{const r=await fetch("/api/v1/assessments?limit=20",{headers:requestHeaders()});if(!r.ok)throw new Error("HTTP "+r.status);
  const rows=await r.json();box.replaceChildren();
  if(!rows.length){box.textContent="No assessments yet.";return}
  rows.forEach(item=>{const d=document.createElement("div");d.className="item";
@@ -88,7 +92,7 @@ function showReport(item){
 el("import-form").addEventListener("submit",async event=>{
  event.preventDefault();el("status").textContent="Analyzing…";
  let report;try{report=JSON.parse(el("report").value)}catch(e){el("status").textContent="Invalid JSON: "+e.message;return}
- try{const r=await fetch("/api/v1/imports/"+el("format").value,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({project_name:el("project").value,scope:{mode:"evidence_only",authorized:el("authorized").checked},report})});
+ try{const r=await fetch("/api/v1/imports/"+el("format").value,{method:"POST",headers:requestHeaders({"Content-Type":"application/json"}),body:JSON.stringify({project_name:el("project").value,scope:{mode:"evidence_only",authorized:el("authorized").checked},report})});
  const data=await r.json();if(!r.ok)throw new Error(data.detail||"HTTP "+r.status);
  el("status").textContent="Assessment completed · "+data.finding_count+" findings · "+data.assessment_id;
  showReport(data);await refresh();
@@ -98,7 +102,7 @@ el("run-simulation").addEventListener("click",async()=>{
  el("simulation-status").textContent="Running data-only simulation…";
  let scenario;try{scenario=JSON.parse(el("scenario-json").value)}catch(e){el("simulation-status").textContent="Invalid JSON: "+e.message;return}
  scenario.scope=scenario.scope||{};scenario.scope.authorized=el("simulation-authorized").checked;scenario.scope.mode="isolated_lab";
- try{const r=await fetch("/api/v1/simulations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(scenario)});
+ try{const r=await fetch("/api/v1/simulations",{method:"POST",headers:requestHeaders({"Content-Type":"application/json"}),body:JSON.stringify(scenario)});
  const data=await r.json();if(!r.ok)throw new Error(data.detail||"HTTP "+r.status);
  el("simulation-status").textContent="Simulation completed · "+data.alert_count+" alerts · "+data.correlated_chains.length+" correlated chains";
  el("simulation-output").textContent=JSON.stringify(data,null,2);
