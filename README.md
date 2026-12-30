@@ -6,7 +6,7 @@ CyberAgent-X is an authorization-first defensive assessment platform. It imports
 ## Safety boundary
 The application does not exploit targets, execute imported code, generate malware, steal credentials, evade detection, persist on systems, exfiltrate data, or scan arbitrary networks. Scanner execution is performed separately by the operator in an authorized environment; CyberAgent-X imports resulting report files. ZAP reports should come from passive or explicitly authorized isolated-lab assessments.
 
-## Features in v0.9.0
+## Features in v0.10.0
 - Local dashboard for scanner report import and assessment review
 - FastAPI API: health, create/import/list/retrieve/export assessments
 - Optional local Ollama AI analysis for defensive summaries
@@ -23,6 +23,8 @@ The application does not exploit targets, execute imported code, generate malwar
 - CEF (Common Event Format) offline/gateway import adapter
 - RFC 5424 / RFC 3164 syslog import and TLS TCP relay collector
 - Windows Event Log HTTPS forwarder and normalized event API
+- Persistent 15-minute cross-batch correlation for authentication bursts, identity escalation chains, and malware/control-disable combinations
+- Alert fingerprint de-duplication across repeated correlation evaluations
 - Telemetry secret redaction and retention across assessments, simulations, events, and alerts
 - Online database backup, integrity verification, restore with pre-restore safety backup, and explicit retention CLI
 - Pytest suite and GitHub Actions matrix for Python 3.11/3.12
@@ -50,6 +52,10 @@ Production mode refuses to start unless authentication is enabled and unique adm
 docker compose up --build -d
 ```
 Open http://127.0.0.1:8000. The service is published on loopback only. See [deployment notes](docs/DEPLOYMENT.md).
+
+## Cross-batch correlation
+
+The correlation engine evaluates persisted events over a 15-minute ingestion window. It detects authentication failure bursts across separate batches, account creation followed by privilege escalation, and malware activity combined with disabled security controls. Alert fingerprints prevent duplicate persistence for the same rule/host/actor/hour. Thresholds and time windows are starter defaults and require tuning against labeled production-like data.
 
 ## Syslog and Windows collectors
 
