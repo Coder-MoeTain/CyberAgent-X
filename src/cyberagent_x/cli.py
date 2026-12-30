@@ -7,6 +7,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from .agents import Orchestrator
+from .ai import AIAnalysisAgent
+from .config import get_settings
 from .parsers import ImportFormatError, load_findings
 from .schemas import AssessmentReport
 from .security import sanitize_findings
@@ -45,7 +47,13 @@ def main(argv: list[str] | None = None) -> int:
             raise ImportFormatError("Report contains more than 500 findings; split the report before importing.")
         findings, redaction_count = sanitize_findings(findings)
         orchestrator = Orchestrator()
+        settings = get_settings()
+        ai_analysis = AIAnalysisAgent(settings).analyze(
+            [item.model_dump() for item in findings], {}
+        ) if settings.ai_enabled else None
         items, summary = orchestrator.execute(findings)
+        if settings.ai_enabled:
+            ai_analysis = AIAnalysisAgent(settings).analyze(items, summary)
         assessment_id = str(uuid4())
         events = [
             {"event": "assessment.accepted", "timestamp": datetime.now(UTC).isoformat()},
@@ -68,6 +76,7 @@ def main(argv: list[str] | None = None) -> int:
             findings=items,
             summary=summary,
             audit_events=events,
+            ai_analysis=ai_analysis,
         )
         payload = report.model_dump(mode="json")
         args.output.parent.mkdir(parents=True, exist_ok=True)

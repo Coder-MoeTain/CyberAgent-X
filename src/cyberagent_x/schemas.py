@@ -63,6 +63,15 @@ class AgentFinding(BaseModel):
     recommendations: list[str]
 
 
+class AIAnalysis(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider: Literal["ollama"]
+    model: str = Field(max_length=120)
+    summary: str = Field(max_length=3000)
+    review_notes: list[str] = Field(default_factory=list, max_length=20)
+    priority_actions: list[str] = Field(default_factory=list, max_length=20)
+
+
 class AssessmentReport(BaseModel):
     assessment_id: str
     project_name: str
@@ -73,3 +82,4 @@ class AssessmentReport(BaseModel):
     findings: list[AgentFinding]
     summary: dict[str, int]
     audit_events: list[dict[str, str]]
+    ai_analysis: AIAnalysis | None = None

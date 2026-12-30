@@ -1,5 +1,7 @@
 """FastAPI application."""
 import json
+
+import httpx
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -9,6 +11,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
 
 from .agents import Orchestrator
+from .ai import AIAnalysisAgent
 from .config import get_settings
 from .parsers import ImportFormatError, parse_sarif, parse_semgrep, parse_zap
 from .schemas import AssessmentReport, AssessmentRequest, ScannerImportRequest
@@ -23,6 +26,7 @@ app = FastAPI(
 settings = get_settings()
 store = Store(settings.database_path)
 orchestrator = Orchestrator()
+ai_agent = AIAnalysisAgent(settings)
 DASHBOARD_FILE = Path(__file__).resolve().parent / "web" / "index.html"
 
 
@@ -57,6 +61,19 @@ def _run_assessment(request: AssessmentRequest) -> AssessmentReport:
             "count": str(redaction_count),
         })
     items, summary = orchestrator.execute(safe_findings)
+    ai_analysis = None
+    if settings.ai_enabled:
+        try:
+            ai_analysis = ai_agent.analyze(items, summary)
+            audit_events.append({
+                "event": "ai.analysis.completed",
+                "timestamp": datetime.now(UTC).isoformat(),
+            })
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            audit_events.append({
+                "event": "ai.analysis.failed",
+                "timestamp": datetime.now(UTC).isoformat(),
+            })
     audit_events.append(
         {"event": "assessment.completed", "timestamp": datetime.now(UTC).isoformat()}
     )
@@ -70,6 +87,7 @@ def _run_assessment(request: AssessmentRequest) -> AssessmentReport:
         findings=items,
         summary=summary,
         audit_events=audit_events,
+        ai_analysis=ai_analysis,
     )
     store.save_report(assessment_id, request.project_name, report.model_dump())
     store.add_audit(assessment_id, "assessment.completed", {"finding_count": len(items)})
