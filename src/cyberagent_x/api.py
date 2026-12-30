@@ -1,5 +1,7 @@
 """FastAPI application."""
+import hashlib
 import json
+import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -11,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from .agents import Orchestrator
 from .ai import AIAnalysisAgent
-from .auth import read_access, write_access
+from .auth import Principal, read_access, write_access
 from .cef import parse_cef_lines
 from .config import get_settings
 from .correlation import CorrelationEngine
@@ -21,6 +23,12 @@ from .schemas import (
     AssessmentReport,
     AssessmentRequest,
     CEFImportRequest,
+    EvidenceCreateRequest,
+    EvidenceRecord,
+    IncidentCreateRequest,
+    IncidentRecord,
+    IncidentStatus,
+    IncidentUpdateRequest,
     ScannerImportRequest,
     SimulationReport,
     SimulationRequest,
@@ -29,15 +37,18 @@ from .schemas import (
     TelemetryBatchRequest,
     TelemetryIngestResponse,
 )
-from .security import sanitize_findings, sanitize_simulation_events, sanitize_telemetry_events
+from .security import redact_text, sanitize_findings, sanitize_simulation_events, sanitize_telemetry_events
 from .simulation import ScenarioSimulator
 from .storage import Store
 from .syslog import parse_syslog_lines
 
 settings = get_settings()
+principal_dependency = Depends(write_access)
+incident_status_filter = Query(default=None)
+incident_list_limit = Query(default=100, ge=1, le=500)
 app = FastAPI(
     title="CyberAgent-X API",
-    version="0.10.0",
+    version="0.11.0",
     description="Authorization-first defensive multi-agent security operations API.",
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -61,7 +72,7 @@ def dashboard():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "cyberagent-x", "version": "0.10.0"}
+    return {"status": "ok", "service": "cyberagent-x", "version": "0.11.0"}
 
 
 def _run_assessment(request: AssessmentRequest) -> AssessmentReport:
@@ -244,6 +255,111 @@ def ingest_syslog(request: SyslogImportRequest):
 def ingest_windows_events(request: TelemetryBatchRequest):
     """Accept normalized Windows Event Log records from a trusted collector."""
     return ingest_telemetry(request)
+
+
+
+@app.post(
+    "/api/v1/incidents",
+    response_model=IncidentRecord,
+    status_code=201,
+)
+def create_incident(request: IncidentCreateRequest, principal: Principal | None = principal_dependency):
+    if not store.alert_exists(request.alert_id):
+        raise HTTPException(status_code=404, detail="Source alert not found.")
+    now = datetime.now(UTC).isoformat()
+    incident = {
+        "incident_id": str(uuid4()),
+        "alert_id": request.alert_id,
+        "title": request.title,
+        "severity": request.severity,
+        "description": request.description,
+        "assignee": request.assignee,
+        "created_at": now,
+    }
+    try:
+        return store.create_incident(incident, principal.role if principal else "local-operator")
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=409, detail="An incident already exists for this alert.") from exc
+
+
+@app.get("/api/v1/incidents", response_model=list[IncidentRecord], dependencies=[Depends(read_access)])
+def list_incidents(status_filter: IncidentStatus | None = incident_status_filter, limit: int = incident_list_limit):
+    return store.list_incidents(status_filter, limit)
+
+
+@app.get("/api/v1/incidents/{incident_id}", response_model=IncidentRecord, dependencies=[Depends(read_access)])
+def get_incident(incident_id: str):
+    incident = store.get_incident(incident_id)
+    if incident is None:
+        raise HTTPException(status_code=404, detail="Incident not found.")
+    return incident
+
+
+@app.patch("/api/v1/incidents/{incident_id}", response_model=IncidentRecord)
+def update_incident(incident_id: str, request: IncidentUpdateRequest, principal: Principal | None = principal_dependency):
+    current = store.get_incident(incident_id)
+    if current is None:
+        raise HTTPException(status_code=404, detail="Incident not found.")
+    changes = request.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(status_code=422, detail="At least one update field is required.")
+    transitions = {
+        "open": {"triaged", "in_progress", "closed"},
+        "triaged": {"in_progress", "closed"},
+        "in_progress": {"contained", "resolved", "closed"},
+        "contained": {"in_progress", "resolved", "closed"},
+        "resolved": {"closed", "in_progress"},
+        "closed": set(),
+    }
+    if (
+        "status" in changes
+        and changes["status"] != current["status"]
+        and changes["status"] not in transitions[current["status"]]
+    ):
+        raise HTTPException(status_code=409, detail="Invalid incident status transition.")
+    if changes.get("status") == "resolved" and not changes.get("resolution") and not current.get("resolution"):
+        raise HTTPException(status_code=422, detail="A resolution summary is required.")
+    result = store.update_incident(
+        incident_id, changes, principal.role if principal else "local-operator"
+    )
+    return result
+
+
+@app.post("/api/v1/incidents/{incident_id}/evidence", response_model=EvidenceRecord, status_code=201)
+def add_incident_evidence(
+    incident_id: str,
+    request: EvidenceCreateRequest,
+    principal: Principal | None = principal_dependency,
+):
+    if store.get_incident(incident_id) is None:
+        raise HTTPException(status_code=404, detail="Incident not found.")
+    safe_content, _ = redact_text(request.content)
+    now = datetime.now(UTC).isoformat()
+    evidence = {
+        "evidence_id": str(uuid4()),
+        "incident_id": incident_id,
+        "evidence_type": request.evidence_type,
+        "source": request.source,
+        "content_sha256": hashlib.sha256(safe_content.encode("utf-8")).hexdigest(),
+        "content": safe_content,
+        "collected_at": request.collected_at or now,
+        "created_at": now,
+    }
+    return store.add_incident_evidence(evidence, principal.role if principal else "local-operator")
+
+
+@app.get("/api/v1/incidents/{incident_id}/evidence", response_model=list[EvidenceRecord], dependencies=[Depends(read_access)])
+def list_incident_evidence(incident_id: str):
+    if store.get_incident(incident_id) is None:
+        raise HTTPException(status_code=404, detail="Incident not found.")
+    return store.list_incident_evidence(incident_id)
+
+
+@app.get("/api/v1/incidents/{incident_id}/activity", dependencies=[Depends(read_access)])
+def list_incident_activity(incident_id: str):
+    if store.get_incident(incident_id) is None:
+        raise HTTPException(status_code=404, detail="Incident not found.")
+    return store.list_incident_activity(incident_id)
 
 
 @app.get("/api/v1/telemetry/events", dependencies=[Depends(read_access)])
