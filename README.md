@@ -10,6 +10,7 @@ The application does not exploit targets, execute imported code, generate malwar
 - Local dashboard for scanner report import and assessment review
 - FastAPI API: health, create/import/list/retrieve/export assessments
 - Optional local Ollama AI analysis for defensive summaries
+- Data-only synthetic attack-lifecycle simulation with detection and event correlation
 - Deterministic multi-agent pipeline: intake, threat context, risk, response, reporting
 - Semgrep JSON, CodeQL SARIF, and OWASP ZAP JSON import adapters
 - CLI for repeatable report ingestion and JSON export
@@ -36,6 +37,16 @@ Open http://127.0.0.1:8000 for the dashboard or http://127.0.0.1:8000/docs for A
 docker compose up --build -d
 ```
 Open http://127.0.0.1:8000. The service is published on loopback only. See [deployment notes](docs/DEPLOYMENT.md).
+
+## Synthetic lifecycle simulation
+
+The dashboard includes a synthetic scenario runner. The API endpoint is `POST /api/v1/simulations`; the CLI can run the bundled fixture:
+
+```bash
+cyberagent-x simulate --input examples/lab-scenario.json --output reports/lab-simulation.json --database reports/lab.sqlite --authorized
+```
+
+Simulation accepts only predefined event records and requires `scope.mode=isolated_lab` plus explicit authorization. It does not execute payloads or send traffic. See [simulation guide](docs/SIMULATION.md).
 
 ## Optional local AI analysis (Ollama)
 
@@ -70,6 +81,9 @@ API endpoints:
 - `GET /api/v1/assessments?limit=20`
 - `GET /api/v1/assessments/{assessment_id}`
 - `GET /api/v1/assessments/{assessment_id}/export`
+- `POST /api/v1/simulations`
+- `GET /api/v1/simulations`
+- `GET /api/v1/simulations/{simulation_id}`
 
 ## Example
 Use a bundled fixture:

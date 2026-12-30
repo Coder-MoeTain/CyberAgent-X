@@ -43,6 +43,25 @@ button{border:0;border-radius:10px;background:var(--accent);color:#071326;paddin
 <div id="details"></div>
 </section>
 </div>
+<section class="panel" style="margin-top:18px">
+<h2>Synthetic attack-lifecycle simulation</h2>
+<div class="sub">Run a data-only scenario through detection and correlation agents. This does not execute attacks, run payloads, or send network traffic.</div>
+<label for="scenario-json">Scenario JSON</label>
+<textarea id="scenario-json" spellcheck="false" style="min-height:220px">{
+  "project_name": "cyberagent-demo",
+  "scenario_name": "synthetic-web-incident",
+  "scope": {"mode": "isolated_lab", "authorized": true, "target_label": "synthetic-local-fixture"},
+  "events": [
+    {"event_id":"EV-001","timestamp":"2026-12-30T10:00:00Z","event_type":"auth_failure_burst","actor":"synthetic-user-01","asset":"web-app-01","description":"Synthetic repeated authentication failures.","confidence":0.92},
+    {"event_id":"EV-002","timestamp":"2026-12-30T10:02:00Z","event_type":"suspicious_process_launch","actor":"synthetic-user-01","asset":"web-app-01","description":"Synthetic unusual process telemetry.","confidence":0.86},
+    {"event_id":"EV-003","timestamp":"2026-12-30T10:04:00Z","event_type":"privilege_change","actor":"synthetic-user-01","asset":"web-app-01","description":"Synthetic unexpected privilege change.","confidence":0.88}
+  ]
+}</textarea>
+<label><input id="simulation-authorized" type="checkbox" style="width:auto;margin-right:8px"> I confirm this is a synthetic scenario in an authorized isolated lab.</label>
+<button id="run-simulation">Run synthetic simulation</button>
+<div id="simulation-status" class="status" role="status"></div>
+<pre id="simulation-output" style="white-space:pre-wrap;overflow-wrap:anywhere;color:#b8c9e5;font-size:12px"></pre>
+</section>
 </main>
 <script>
 const el=id=>document.getElementById(id);
@@ -74,6 +93,16 @@ el("import-form").addEventListener("submit",async event=>{
  el("status").textContent="Assessment completed · "+data.finding_count+" findings · "+data.assessment_id;
  showReport(data);await refresh();
  }catch(e){el("status").textContent="Assessment failed: "+e.message}
+});
+el("run-simulation").addEventListener("click",async()=>{
+ el("simulation-status").textContent="Running data-only simulation…";
+ let scenario;try{scenario=JSON.parse(el("scenario-json").value)}catch(e){el("simulation-status").textContent="Invalid JSON: "+e.message;return}
+ scenario.scope=scenario.scope||{};scenario.scope.authorized=el("simulation-authorized").checked;scenario.scope.mode="isolated_lab";
+ try{const r=await fetch("/api/v1/simulations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(scenario)});
+ const data=await r.json();if(!r.ok)throw new Error(data.detail||"HTTP "+r.status);
+ el("simulation-status").textContent="Simulation completed · "+data.alert_count+" alerts · "+data.correlated_chains.length+" correlated chains";
+ el("simulation-output").textContent=JSON.stringify(data,null,2);
+ }catch(e){el("simulation-status").textContent="Simulation failed: "+e.message}
 });
 el("refresh").addEventListener("click",refresh);refresh();
 </script>

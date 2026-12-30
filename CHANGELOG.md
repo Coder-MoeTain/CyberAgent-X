@@ -6,6 +6,7 @@
 - Added downloadable JSON assessment reports.
 - Added best-effort redaction of common credentials from evidence before persistence.
 - Added optional loopback-only Ollama analysis for supplemental defensive summaries.
+- Added synthetic attack-lifecycle simulation, detection labels, correlation, API/CLI workflows, and dashboard support.
 - Added Docker Compose deployment with loopback-only port publishing.
 - Hardened scanner report parsing and agent configuration.
 
