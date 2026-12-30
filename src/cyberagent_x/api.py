@@ -58,7 +58,7 @@ incident_status_filter = Query(default=None)
 incident_list_limit = Query(default=100, ge=1, le=500)
 app = FastAPI(
     title="CyberAgent-X API",
-    version="0.15.0",
+    version="0.16.0",
     description="Authorization-first defensive multi-agent security operations API.",
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -111,7 +111,7 @@ def metrics():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "cyberagent-x", "version": "0.15.0"}
+    return {"status": "ok", "service": "cyberagent-x", "version": "0.16.0"}
 
 
 def _run_assessment(request: AssessmentRequest) -> AssessmentReport:
