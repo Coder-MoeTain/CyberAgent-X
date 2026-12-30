@@ -6,7 +6,7 @@ CyberAgent-X is an authorization-first defensive assessment platform. It imports
 ## Safety boundary
 The application does not exploit targets, execute imported code, generate malware, steal credentials, evade detection, persist on systems, exfiltrate data, or scan arbitrary networks. Scanner execution is performed separately by the operator in an authorized environment; CyberAgent-X imports resulting report files. ZAP reports should come from passive or explicitly authorized isolated-lab assessments.
 
-## Features in v0.4.0
+## Features in v0.6.0
 - Local dashboard for scanner report import and assessment review
 - FastAPI API: health, create/import/list/retrieve/export assessments
 - Optional local Ollama AI analysis for defensive summaries
@@ -18,6 +18,8 @@ The application does not exploit targets, execute imported code, generate malwar
 - Input validation, bounded import size, path traversal rejection, and best-effort common-secret redaction
 - Optional development-mode API access and production fail-closed bearer-token RBAC (admin / analyst / viewer)
 - Production mode disables public OpenAPI and ReDoc endpoints
+- SQLite WAL/full-synchronous persistence, schema version metadata, and independent system audit events
+- Online database backup, integrity verification, restore with pre-restore safety backup, and explicit retention CLI
 - Pytest suite and GitHub Actions matrix for Python 3.11/3.12
 
 ## Quick start
@@ -43,6 +45,17 @@ Production mode refuses to start unless authentication is enabled and unique adm
 docker compose up --build -d
 ```
 Open http://127.0.0.1:8000. The service is published on loopback only. See [deployment notes](docs/DEPLOYMENT.md).
+
+## Database operations
+
+```bash
+cyberagent-x db-backup --database cyberagent_x.db --output backups/cyberagent-backup.sqlite3
+cyberagent-x db-check --database backups/cyberagent-backup.sqlite3
+cyberagent-x db-restore --database cyberagent_x.db --input backups/cyberagent-backup.sqlite3 --pre-restore-backup backups/pre-restore.sqlite3 --confirm
+cyberagent-x db-prune --database cyberagent_x.db --retention-days 180 --keep-latest 100 --backup backups/pre-retention.sqlite3 --confirm
+```
+
+Restore and prune require explicit confirmation and a safety backup. Review the [database operations guidance](docs/DEPLOYMENT.md) before using destructive commands.
 
 ## Synthetic lifecycle simulation
 
