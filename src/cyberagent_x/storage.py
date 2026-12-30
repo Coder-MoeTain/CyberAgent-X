@@ -124,6 +124,49 @@ class Store:
                 "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(4, ?)",
                 (datetime.now(UTC).isoformat(),),
             )
+            self._connection.execute(
+                """CREATE TABLE IF NOT EXISTS incidents (
+                    incident_id TEXT PRIMARY KEY,
+                    alert_id TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    severity TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    assignee TEXT,
+                    resolution TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )"""
+            )
+            self._connection.execute(
+                """CREATE TABLE IF NOT EXISTS incident_evidence (
+                    evidence_id TEXT PRIMARY KEY,
+                    incident_id TEXT NOT NULL REFERENCES incidents(incident_id),
+                    evidence_type TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    content_sha256 TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    collected_at TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )"""
+            )
+            self._connection.execute(
+                """CREATE TABLE IF NOT EXISTS incident_activity (
+                    activity_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    incident_id TEXT NOT NULL REFERENCES incidents(incident_id),
+                    actor TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    details_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )"""
+            )
+            self._connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_incidents_status_updated ON incidents(status, updated_at)"
+            )
+            self._connection.execute(
+                "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(5, ?)",
+                (datetime.now(UTC).isoformat(),),
+            )
 
     def record_system_event(self, event: str, details: dict[str, Any] | None = None):
         with self._lock, self._connection:
@@ -407,6 +450,110 @@ class Store:
             item["recommendations"] = json.loads(item.pop("recommendations_json"))
             result.append(item)
         return result
+
+    def alert_exists(self, alert_id: str) -> bool:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT 1 FROM telemetry_alerts WHERE alert_id = ?", (alert_id,)
+            ).fetchone()
+        return row is not None
+
+    def create_incident(self, incident: dict[str, Any], actor: str) -> dict[str, Any]:
+        with self._lock, self._connection:
+            self._connection.execute(
+                """INSERT INTO incidents
+                   (incident_id, alert_id, title, severity, description, status, assignee,
+                    resolution, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, 'open', ?, NULL, ?, ?)""",
+                (incident["incident_id"], incident["alert_id"], incident["title"],
+                 incident["severity"], incident["description"], incident.get("assignee"),
+                 incident["created_at"], incident["created_at"]),
+            )
+            self._connection.execute(
+                """INSERT INTO incident_activity(incident_id, actor, action, details_json, created_at)
+                   VALUES (?, ?, 'incident.created', ?, ?)""",
+                (incident["incident_id"], actor, json.dumps({"alert_id": incident["alert_id"]}),
+                 incident["created_at"]),
+            )
+        return self.get_incident(incident["incident_id"])
+
+    def get_incident(self, incident_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT * FROM incidents WHERE incident_id = ?", (incident_id,)
+            ).fetchone()
+        return dict(row) if row else None
+
+    def list_incidents(self, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        with self._lock:
+            if status:
+                rows = self._connection.execute(
+                    "SELECT * FROM incidents WHERE status = ? ORDER BY updated_at DESC LIMIT ?",
+                    (status, limit),
+                ).fetchall()
+            else:
+                rows = self._connection.execute(
+                    "SELECT * FROM incidents ORDER BY updated_at DESC LIMIT ?", (limit,)
+                ).fetchall()
+        return [dict(row) for row in rows]
+
+    def update_incident(self, incident_id: str, changes: dict[str, Any], actor: str) -> dict[str, Any] | None:
+        allowed = {"status", "assignee", "resolution"}
+        if not changes or set(changes) - allowed:
+            raise ValueError("invalid incident update fields")
+        now = datetime.now(UTC).isoformat()
+        assignments = ", ".join(f"{key} = ?" for key in changes)
+        values = list(changes.values())
+        with self._lock, self._connection:
+            cursor = self._connection.execute(
+                f"UPDATE incidents SET {assignments}, updated_at = ? WHERE incident_id = ?",
+                (*values, now, incident_id),
+            )
+            if cursor.rowcount == 0:
+                return None
+            self._connection.execute(
+                """INSERT INTO incident_activity(incident_id, actor, action, details_json, created_at)
+                   VALUES (?, ?, 'incident.updated', ?, ?)""",
+                (incident_id, actor, json.dumps(changes), now),
+            )
+        return self.get_incident(incident_id)
+
+    def add_incident_evidence(self, evidence: dict[str, Any], actor: str) -> dict[str, Any]:
+        with self._lock, self._connection:
+            self._connection.execute(
+                """INSERT INTO incident_evidence
+                   (evidence_id, incident_id, evidence_type, source, content_sha256,
+                    content, collected_at, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (evidence["evidence_id"], evidence["incident_id"], evidence["evidence_type"],
+                 evidence["source"], evidence["content_sha256"], evidence["content"],
+                 evidence["collected_at"], evidence["created_at"]),
+            )
+            self._connection.execute(
+                """INSERT INTO incident_activity(incident_id, actor, action, details_json, created_at)
+                   VALUES (?, ?, 'evidence.added', ?, ?)""",
+                (evidence["incident_id"], actor,
+                 json.dumps({"evidence_id": evidence["evidence_id"],
+                             "content_sha256": evidence["content_sha256"]}),
+                 evidence["created_at"]),
+            )
+        return evidence
+
+    def list_incident_evidence(self, incident_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT * FROM incident_evidence WHERE incident_id = ? ORDER BY created_at",
+                (incident_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_incident_activity(self, incident_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT * FROM incident_activity WHERE incident_id = ? ORDER BY activity_id",
+                (incident_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def close(self):
         with self._lock:
