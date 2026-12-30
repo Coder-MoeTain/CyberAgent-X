@@ -359,7 +359,7 @@ class Store:
         with self._lock, self._connection:
             for alert in alerts:
                 self._connection.execute(
-                    """INSERT INTO telemetry_alerts
+                    """INSERT OR IGNORE INTO telemetry_alerts
                        (alert_id, rule_id, title, severity, host, actor, event_count,
                         first_seen, last_seen, evidence_json, recommendations_json, status, created_at, fingerprint)
                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)""",
