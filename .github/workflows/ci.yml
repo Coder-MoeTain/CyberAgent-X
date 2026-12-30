@@ -26,6 +26,11 @@ jobs:
         run: ruff check .
       - name: Test
         run: pytest
+      - name: Smoke test scanner import and synthetic simulation
+        run: |
+          cyberagent-x ingest --project ci-demo --format semgrep --input examples/semgrep-sample.json --output /tmp/cyberagent-ci-scan.json --database /tmp/cyberagent-ci.sqlite --authorized
+          cyberagent-x simulate --input examples/lab-scenario.json --output /tmp/cyberagent-ci-sim.json --database /tmp/cyberagent-ci.sqlite --authorized
+          python -c "import json; assert json.load(open('/tmp/cyberagent-ci-scan.json'))['finding_count'] > 0; assert json.load(open('/tmp/cyberagent-ci-sim.json'))['alert_count'] > 0"
       - name: Build wheel
         run: python -m pip wheel . --no-deps --wheel-dir dist
       - name: Verify packaged dashboard

@@ -7,6 +7,7 @@
 - [x] Python 3.11/3.12 test matrix
 - [x] Wheel build and packaged dashboard verification
 - [x] Docker image build
+- [x] 28 automated tests passed on commit 78dfb3dd (Python 3.11/3.12)
 
 ## M2 — Functional assessment agents and scanner imports
 - [x] Intake, threat-context, risk, response, and reporting agents

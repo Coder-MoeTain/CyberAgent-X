@@ -12,7 +12,7 @@ export CYBERAGENT_OLLAMA_BASE_URL=http://127.0.0.1:11434
 export CYBERAGENT_OLLAMA_MODEL=qwen2.5:7b
 uvicorn cyberagent_x.api:app --reload
 ```
-The setting is read when the application starts. Restart after changing environment variables.
+The setting is read when the application starts. Restart after changing environment variables. The loopback URL is intended for a host-run API process; inside Docker, 127.0.0.1 refers to the container itself, so the Compose deployment leaves AI disabled by default.
 
 ## Security design
 - Only HTTP loopback addresses (127.0.0.1, localhost, ::1) are accepted; remote model endpoints are rejected.
