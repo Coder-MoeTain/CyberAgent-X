@@ -6,7 +6,7 @@ CyberAgent-X is an authorization-first defensive assessment platform. It imports
 ## Safety boundary
 The application does not exploit targets, execute imported code, generate malware, steal credentials, evade detection, persist on systems, exfiltrate data, or scan arbitrary networks. Scanner execution is performed separately by the operator in an authorized environment; CyberAgent-X imports resulting report files. ZAP reports should come from passive or explicitly authorized isolated-lab assessments.
 
-## Features in v0.10.0
+## Features in v0.11.0
 - Local dashboard for scanner report import and assessment review
 - FastAPI API: health, create/import/list/retrieve/export assessments
 - Optional local Ollama AI analysis for defensive summaries
@@ -25,6 +25,7 @@ The application does not exploit targets, execute imported code, generate malwar
 - Windows Event Log HTTPS forwarder and normalized event API
 - Persistent 15-minute cross-batch correlation for authentication bursts, identity escalation chains, and malware/control-disable combinations
 - Alert fingerprint de-duplication across repeated correlation evaluations
+- Incident case management with controlled status transitions, assignment, resolution, evidence SHA-256, and immutable activity history
 - Telemetry secret redaction and retention across assessments, simulations, events, and alerts
 - Online database backup, integrity verification, restore with pre-restore safety backup, and explicit retention CLI
 - Pytest suite and GitHub Actions matrix for Python 3.11/3.12
@@ -52,6 +53,10 @@ Production mode refuses to start unless authentication is enabled and unique adm
 docker compose up --build -d
 ```
 Open http://127.0.0.1:8000. The service is published on loopback only. See [deployment notes](docs/DEPLOYMENT.md).
+
+## Incident and evidence workflow
+
+Create an incident from an existing alert with `POST /api/v1/incidents`, then use `GET /api/v1/incidents`, `GET /api/v1/incidents/{id}`, and `PATCH /api/v1/incidents/{id}` for case workflow and assignment. Status transitions are validated; resolution requires a resolution summary. Attach bounded text/JSON/log/reference evidence with `POST /api/v1/incidents/{id}/evidence`; common secrets are redacted and SHA-256 is recorded for integrity verification. Read the activity timeline at `GET /api/v1/incidents/{id}/activity`. Evidence content is stored in the application database; production deployments must encrypt database volumes/backups and apply access/retention policies.
 
 ## Cross-batch correlation
 
