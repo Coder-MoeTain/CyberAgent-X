@@ -1,11 +1,11 @@
 """FastAPI application."""
 import json
-
-import httpx
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
+
+import httpx
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
