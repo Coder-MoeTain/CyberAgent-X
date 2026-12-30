@@ -2,7 +2,6 @@
 import argparse
 import json
 import ssl
-from http.server import BaseHTTPRequestHandler
 from socketserver import ThreadingTCPServer, StreamRequestHandler
 from urllib.request import Request, urlopen
 
