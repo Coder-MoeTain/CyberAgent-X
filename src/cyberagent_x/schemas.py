@@ -223,3 +223,16 @@ class TelemetryIngestResponse(BaseModel):
     duplicate_count: int
     alert_count: int
     alerts: list[TelemetryAlert]
+
+
+class CEFImportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source: str = Field(min_length=1, max_length=120)
+    lines: list[str] = Field(min_length=1, max_length=500)
+
+    @field_validator("lines")
+    @classmethod
+    def validate_cef_lines(cls, value: list[str]) -> list[str]:
+        if any(not line.strip() or len(line) > 8192 for line in value):
+            raise ValueError("CEF lines must be non-empty and no longer than 8192 characters")
+        return value
