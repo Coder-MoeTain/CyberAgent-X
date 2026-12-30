@@ -46,7 +46,6 @@ def main():
     successes = sum(200 <= item[0] < 400 for item in results)
     def percentile(p):
         return latencies[min(len(latencies) - 1, int((len(latencies) - 1) * p))]
-    elapsed = sum(latencies) / 1000
     print(json.dumps({
         "url": args.url,
         "requests": args.requests,
