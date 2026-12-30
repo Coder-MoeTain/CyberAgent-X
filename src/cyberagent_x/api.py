@@ -22,7 +22,7 @@ app = FastAPI(
 settings = get_settings()
 store = Store(settings.database_path)
 orchestrator = Orchestrator()
-DASHBOARD_FILE = Path(__file__).resolve().parents[2] / "web" / "index.html"
+DASHBOARD_FILE = Path(__file__).resolve().parent / "web" / "index.html"
 
 
 @app.get("/", include_in_schema=False)
@@ -85,7 +85,7 @@ def import_scanner_report(
     parser = {"semgrep": parse_semgrep, "sarif": parse_sarif, "zap": parse_zap}[report_format]
     try:
         findings = parser(request.report)
-    except (ImportFormatError, ValueError, TypeError, KeyError) as exc:
+    except (ImportFormatError, ValueError, TypeError, KeyError, AttributeError) as exc:
         raise HTTPException(status_code=422, detail=f"Invalid scanner report: {exc}") from exc
     return _run_assessment(AssessmentRequest(
         project_name=request.project_name,

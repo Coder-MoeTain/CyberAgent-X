@@ -25,7 +25,7 @@ cyberagent-x = "cyberagent_x.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.pytest.ini_options]
+[tool.setuptools.package-data]\ncyberagent_x = ["web/*.html"]\n\n[tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
 

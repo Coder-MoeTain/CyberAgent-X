@@ -49,16 +49,20 @@ def _confidence(value: Any) -> float:
 def _relative_path(value: Any) -> str | None:
     if not value:
         return None
-    path = str(value).replace("\\", "/")
-    # Scanner paths are evidence labels only; discard absolute prefixes.
-    path = path.lstrip("/")
+    path = str(value).replace("\\", "/").lstrip("/")
     parts = [part for part in path.split("/") if part not in ("", ".", "..")]
     return "/".join(parts)[:500] or None
 
 
 def _finding(
-    identifier: str, title: str, severity: Any, confidence: Any,
-    source: str, evidence: str, cwe: Any = None, file_path: Any = None
+    identifier: str,
+    title: str,
+    severity: Any,
+    confidence: Any,
+    source: str,
+    evidence: str,
+    cwe: Any = None,
+    file_path: Any = None,
 ) -> FindingInput:
     return FindingInput(
         id=identifier[:80] or f"{source}-finding",
@@ -73,18 +77,27 @@ def _finding(
 
 
 def parse_semgrep(data: dict[str, Any]) -> list[FindingInput]:
-    if not isinstance(data.get("results"), list):
+    results = data.get("results")
+    if not isinstance(results, list):
         raise ImportFormatError("Semgrep JSON must contain a results array.")
     findings = []
-    for index, item in enumerate(data["results"], start=1):
+    for index, item in enumerate(results, start=1):
+        if not isinstance(item, dict):
+            raise ImportFormatError(f"Semgrep result {index} must be an object.")
         extra = item.get("extra") or {}
+        if not isinstance(extra, dict):
+            raise ImportFormatError(f"Semgrep result {index} has invalid extra metadata.")
         metadata = extra.get("metadata") or {}
+        if not isinstance(metadata, dict):
+            metadata = {}
         start = item.get("start") or {}
+        if not isinstance(start, dict):
+            start = {}
         path = item.get("path")
         line = start.get("line")
         location = f"{path}:{line}" if path and line else str(path or "unknown location")
         findings.append(_finding(
-            f"{item.get('check_id') or 'semgrep' }:{index}",
+            f"{item.get('check_id') or 'semgrep'}:{index}",
             str(item.get("check_id") or "Semgrep finding"),
             extra.get("severity", "warning"),
             metadata.get("confidence", "medium"),
@@ -102,28 +115,53 @@ def parse_sarif(data: dict[str, Any]) -> list[FindingInput]:
         raise ImportFormatError("SARIF must contain a runs array.")
     findings = []
     for run_index, run in enumerate(runs):
+        if not isinstance(run, dict):
+            raise ImportFormatError(f"SARIF run {run_index} must be an object.")
+        tool = run.get("tool") or {}
+        driver = tool.get("driver") or {} if isinstance(tool, dict) else {}
+        raw_rules = driver.get("rules") or [] if isinstance(driver, dict) else []
+        if not isinstance(raw_rules, list):
+            raise ImportFormatError(f"SARIF run {run_index} has invalid rules.")
         rules = {
-            rule.get("id"): rule
-            for rule in ((run.get("tool") or {}).get("driver") or {}).get("rules", [])
+            rule.get("id"): rule for rule in raw_rules if isinstance(rule, dict)
         }
-        for index, result in enumerate(run.get("results") or [], start=1):
+        results = run.get("results") or []
+        if not isinstance(results, list):
+            raise ImportFormatError(f"SARIF run {run_index} has invalid results.")
+        for index, result in enumerate(results, start=1):
+            if not isinstance(result, dict):
+                raise ImportFormatError(f"SARIF result {index} must be an object.")
             rule_id = str(result.get("ruleId") or f"sarif-{run_index}-{index}")
             rule = rules.get(rule_id) or {}
-            message = (result.get("message") or {}).get("text") or rule_id
+            message_data = result.get("message") or {}
+            message = message_data.get("text") if isinstance(message_data, dict) else None
+            message = message or rule_id
             locations = result.get("locations") or []
-            physical = ((locations[0].get("physicalLocation") or {}) if locations else {})
-            artifact = physical.get("artifactLocation") or {}
-            region = physical.get("region") or {}
-            uri = artifact.get("uri")
-            line = region.get("startLine")
+            physical = {}
+            if locations and isinstance(locations[0], dict):
+                physical = locations[0].get("physicalLocation") or {}
+            artifact = physical.get("artifactLocation") or {} if isinstance(physical, dict) else {}
+            region = physical.get("region") or {} if isinstance(physical, dict) else {}
+            uri = artifact.get("uri") if isinstance(artifact, dict) else None
+            line = region.get("startLine") if isinstance(region, dict) else None
             path = f"{uri}:{line}" if uri and line else uri
             properties = result.get("properties") or {}
-            tags = properties.get("tags") or []
-            cwe_value = properties.get("cwe") or tags or rule.get("properties", {}).get("tags", [])
+            if not isinstance(properties, dict):
+                properties = {}
+            rule_properties = rule.get("properties") or {}
+            if not isinstance(rule_properties, dict):
+                rule_properties = {}
+            tags = properties.get("tags") or rule_properties.get("tags") or []
+            cwe_value = properties.get("cwe") or tags
             findings.append(_finding(
-                f"{rule_id}:{index}", str(message), result.get("level", "warning"),
-                properties.get("confidence", "medium"), "sarif",
-                f"{path or 'unknown location'}: {message}", cwe_value, uri,
+                f"{rule_id}:{run_index}:{index}",
+                str(message),
+                result.get("level", "warning"),
+                properties.get("confidence", "medium"),
+                "sarif",
+                f"{path or 'unknown location'}: {message}",
+                cwe_value,
+                uri,
             ))
     return findings
 
@@ -134,9 +172,20 @@ def parse_zap(data: dict[str, Any]) -> list[FindingInput]:
         raise ImportFormatError("ZAP JSON must contain a site array.")
     findings = []
     for site_index, site in enumerate(sites):
-        for alert_index, alert in enumerate(site.get("alerts") or [], start=1):
+        if not isinstance(site, dict):
+            raise ImportFormatError(f"ZAP site {site_index} must be an object.")
+        alerts = site.get("alerts") or []
+        if not isinstance(alerts, list):
+            raise ImportFormatError(f"ZAP site {site_index} has invalid alerts.")
+        for alert_index, alert in enumerate(alerts, start=1):
+            if not isinstance(alert, dict):
+                raise ImportFormatError(f"ZAP alert {alert_index} must be an object.")
             instances = alert.get("instances") or [{}]
+            if not isinstance(instances, list):
+                raise ImportFormatError(f"ZAP alert {alert_index} has invalid instances.")
             for instance_index, instance in enumerate(instances, start=1):
+                if not isinstance(instance, dict):
+                    raise ImportFormatError(f"ZAP instance {instance_index} must be an object.")
                 uri = instance.get("uri") or site.get("@name") or "unknown URL"
                 evidence = " | ".join(
                     str(part) for part in (
@@ -174,4 +223,9 @@ def load_findings(path: str | Path, fmt: str) -> list[FindingInput]:
         parser = parsers[fmt.lower()]
     except KeyError as exc:
         raise ImportFormatError(f"Unsupported format: {fmt}") from exc
-    return parser(data)
+    try:
+        return parser(data)
+    except ImportFormatError:
+        raise
+    except (AttributeError, TypeError, KeyError, ValueError) as exc:
+        raise ImportFormatError(f"Malformed {fmt} report: {exc}") from exc
