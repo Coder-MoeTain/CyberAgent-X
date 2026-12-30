@@ -6,7 +6,7 @@ CyberAgent-X is an authorization-first defensive assessment platform. It imports
 ## Safety boundary
 The application does not exploit targets, execute imported code, generate malware, steal credentials, evade detection, persist on systems, exfiltrate data, or scan arbitrary networks. Scanner execution is performed separately by the operator in an authorized environment; CyberAgent-X imports resulting report files. ZAP reports should come from passive or explicitly authorized isolated-lab assessments.
 
-## Features in v0.7.0
+## Features in v0.8.0
 - Local dashboard for scanner report import and assessment review
 - FastAPI API: health, create/import/list/retrieve/export assessments
 - Optional local Ollama AI analysis for defensive summaries
@@ -20,6 +20,7 @@ The application does not exploit targets, execute imported code, generate malwar
 - Production mode disables public OpenAPI and ReDoc endpoints
 - SQLite WAL/full-synchronous persistence, schema version metadata, and independent system audit events
 - Authenticated normalized telemetry ingestion API with event de-duplication and deterministic detection alerts
+- CEF (Common Event Format) offline/gateway import adapter
 - Telemetry secret redaction and retention across assessments, simulations, events, and alerts
 - Online database backup, integrity verification, restore with pre-restore safety backup, and explicit retention CLI
 - Pytest suite and GitHub Actions matrix for Python 3.11/3.12
@@ -49,6 +50,8 @@ docker compose up --build -d
 Open http://127.0.0.1:8000. The service is published on loopback only. See [deployment notes](docs/DEPLOYMENT.md).
 
 ## Normalized telemetry ingestion
+
+CEF records can be imported through `POST /api/v1/telemetry/cef` using a trusted gateway or offline export. The adapter normalizes common CEF fields and routes records through the same validation, redaction, de-duplication, persistence, and detection pipeline. It does not open a syslog listener.
 
 Authorized collectors and integrations can submit up to 500 normalized events per request to `POST /api/v1/telemetry/events`. Read-only users can query `GET /api/v1/telemetry/events` and `GET /api/v1/telemetry/alerts`. Duplicate event IDs are ignored. The starter rules detect repeated authentication failures, malware detections, privilege changes, disabled security controls, suspicious processes, new accounts, and large data transfers. These are baseline rules, not a validated detection content pack; tune and evaluate them against representative labeled telemetry before operational use.
 

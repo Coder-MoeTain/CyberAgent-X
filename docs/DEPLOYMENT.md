@@ -22,9 +22,9 @@ Send tokens using `Authorization: Bearer YOUR_TOKEN`. Never put tokens in URLs, 
 
 ## Telemetry ingestion boundary
 
-The normalized telemetry API is protected by analyst/admin bearer roles. A collector sends batches to `POST /api/v1/telemetry/events`; events are bounded, validated, de-duplicated by event ID, and common credential patterns are redacted before persistence. Read-only users can inspect `/api/v1/telemetry/events` and `/api/v1/telemetry/alerts`.
+The normalized telemetry API is protected by analyst/admin bearer roles. A collector sends batches to `POST /api/v1/telemetry/events`; CEF gateways can submit records to `POST /api/v1/telemetry/cef`. Events are bounded, validated, de-duplicated by event ID, and common credential patterns are redacted before persistence. Read-only users can inspect `/api/v1/telemetry/events` and `/api/v1/telemetry/alerts`.
 
-This release does not yet provide native syslog/CEF listeners, endpoint agents, collector certificate identity, per-source credentials, message-queue buffering, or exactly-once delivery across external systems. Place a trusted collector/gateway in front of the API, authenticate that collector at the gateway, restrict source networks, and treat the event `source` field as untrusted metadata until cryptographic source identity is implemented. Do not connect arbitrary internet-facing senders directly.
+CEF import is currently an HTTP adapter for offline exports or a trusted upstream gateway; this release does not open a native syslog listener. Endpoint agents, collector certificate identity, per-source credentials, message-queue buffering, and exactly-once delivery across external systems are not implemented. Place a trusted collector/gateway in front of the API, authenticate that collector at the gateway, restrict source networks, and treat the event `source` field as untrusted metadata until cryptographic source identity is implemented. Do not connect arbitrary internet-facing senders directly.
 
 The initial rule pack is intentionally small and deterministic. It must be tuned, measured for false positives/false negatives, and validated against labeled local telemetry before it is used for incident decisions.
 

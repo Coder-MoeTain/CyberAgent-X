@@ -12,12 +12,14 @@ from fastapi.responses import FileResponse, JSONResponse
 from .agents import Orchestrator
 from .ai import AIAnalysisAgent
 from .auth import read_access, write_access
+from .cef import parse_cef_lines
 from .config import get_settings
 from .detection import TelemetryDetectionEngine
 from .parsers import ImportFormatError, parse_sarif, parse_semgrep, parse_zap
 from .schemas import (
     AssessmentReport,
     AssessmentRequest,
+    CEFImportRequest,
     ScannerImportRequest,
     SimulationReport,
     SimulationRequest,
@@ -31,7 +33,7 @@ from .storage import Store
 settings = get_settings()
 app = FastAPI(
     title="CyberAgent-X API",
-    version="0.7.0",
+    version="0.8.0",
     description="Authorization-first defensive multi-agent security operations API.",
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -54,7 +56,7 @@ def dashboard():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "cyberagent-x", "version": "0.7.0"}
+    return {"status": "ok", "service": "cyberagent-x", "version": "0.8.0"}
 
 
 def _run_assessment(request: AssessmentRequest) -> AssessmentReport:
@@ -187,6 +189,22 @@ def ingest_telemetry(request: TelemetryBatchRequest):
         alert_count=len(alerts),
         alerts=alerts,
     )
+
+
+
+@app.post(
+    "/api/v1/telemetry/cef",
+    response_model=TelemetryIngestResponse,
+    status_code=202,
+    dependencies=[Depends(write_access)],
+)
+def ingest_cef(request: CEFImportRequest):
+    """Import CEF records from a trusted gateway or offline export."""
+    try:
+        events = parse_cef_lines(request.lines, request.source)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid CEF input: {exc}") from exc
+    return ingest_telemetry(TelemetryBatchRequest(events=events))
 
 
 @app.get("/api/v1/telemetry/events", dependencies=[Depends(read_access)])
