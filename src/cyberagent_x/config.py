@@ -45,7 +45,7 @@ class Settings(BaseModel):
                 if not self.oidc_require_mfa:
                     raise ValueError("Production OIDC must require an MFA-authenticated token.")
             else:
-                if not {"admin", "soc_manager", "analyst", "responder", "auditor", "viewer"}.issubset(self.api_tokens):
+                if not {"admin", "analyst", "viewer"}.issubset(self.api_tokens):
                     raise ValueError("Production requires distinct admin, analyst, and viewer API tokens.")
                 if len(set(self.api_tokens.values())) != len(self.api_tokens):
                     raise ValueError("Each production role must use a unique API token.")
