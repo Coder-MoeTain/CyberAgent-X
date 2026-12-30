@@ -39,7 +39,12 @@ from .schemas import (
     TelemetryBatchRequest,
     TelemetryIngestResponse,
 )
-from .security import redact_text, sanitize_findings, sanitize_simulation_events, sanitize_telemetry_events
+from .security import (
+    redact_text,
+    sanitize_findings,
+    sanitize_simulation_events,
+    sanitize_telemetry_events,
+)
 from .simulation import ScenarioSimulator
 from .threat_intel import ThreatIndicator, match_telemetry_events, parse_stix_bundle
 from .storage import Store
