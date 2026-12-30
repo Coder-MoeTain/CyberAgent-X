@@ -2,6 +2,7 @@
 import hashlib
 import json
 import sqlite3
+from time import perf_counter
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -9,7 +10,8 @@ from uuid import uuid4
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
 from .agents import Orchestrator
 from .ai import AIAnalysisAgent
@@ -56,7 +58,7 @@ incident_status_filter = Query(default=None)
 incident_list_limit = Query(default=100, ge=1, le=500)
 app = FastAPI(
     title="CyberAgent-X API",
-    version="0.14.0",
+    version="0.15.0",
     description="Authorization-first defensive multi-agent security operations API.",
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -69,6 +71,8 @@ simulator = ScenarioSimulator()
 telemetry_detector = TelemetryDetectionEngine()
 correlation_engine = CorrelationEngine()
 DASHBOARD_FILE = Path(__file__).resolve().parent / "web" / "index.html"
+HTTP_REQUESTS = Counter("cyberagent_http_requests_total", "HTTP requests handled", ["method", "route", "status"])
+HTTP_LATENCY = Histogram("cyberagent_http_request_duration_seconds", "HTTP request duration", ["method", "route"])
 
 
 @app.get("/", include_in_schema=False, dependencies=[Depends(read_access)])
@@ -78,9 +82,42 @@ def dashboard():
     return FileResponse(DASHBOARD_FILE)
 
 
+@app.middleware("http")
+async def observe_http_requests(request, call_next):
+    started = perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        route = getattr(request.scope.get("route"), "path", "unmatched")
+        HTTP_REQUESTS.labels(request.method, route, "500").inc()
+        HTTP_LATENCY.labels(request.method, route).observe(perf_counter() - started)
+        raise
+    route = getattr(request.scope.get("route"), "path", "unmatched")
+    if route != "/metrics":
+        HTTP_REQUESTS.labels(request.method, route, str(response.status_code)).inc()
+        HTTP_LATENCY.labels(request.method, route).observe(perf_counter() - started)
+    return response
+
+
+@app.get("/health/live")
+def liveness():
+    return {"status": "alive", "service": "cyberagent-x"}
+
+
+@app.get("/health/ready")
+def readiness():
+    result = store.health_check()
+    return JSONResponse(result, status_code=200 if result["ready"] else 503)
+
+
+@app.get("/metrics", dependencies=[Depends(read_access)])
+def metrics():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "cyberagent-x", "version": "0.14.0"}
+    return {"status": "ok", "service": "cyberagent-x", "version": "0.15.0"}
 
 
 def _run_assessment(request: AssessmentRequest) -> AssessmentReport:
