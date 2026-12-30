@@ -6,7 +6,7 @@ CyberAgent-X is an authorization-first defensive assessment platform. It imports
 ## Safety boundary
 The application does not exploit targets, execute imported code, generate malware, steal credentials, evade detection, persist on systems, exfiltrate data, or scan arbitrary networks. Scanner execution is performed separately by the operator in an authorized environment; CyberAgent-X imports resulting report files. ZAP reports should come from passive or explicitly authorized isolated-lab assessments.
 
-## Features in v0.13.0
+## Features in v0.14.0
 - Local dashboard for scanner report import and assessment review
 - FastAPI API: health, create/import/list/retrieve/export assessments
 - Optional local Ollama AI analysis for defensive summaries
@@ -28,6 +28,7 @@ The application does not exploit targets, execute imported code, generate malwar
 - Incident case management with controlled status transitions, assignment, resolution, evidence SHA-256, and activity history
 - Bounded STIX 2.1 indicator import, IOC matching, and MITRE ATT&CK relationship extraction
 - SOC operations dashboard with alert queue, incident case workflow, evidence attachment, and threat-intelligence matching
+- Configurable OIDC SSO with JWT/JWKS verification, issuer/audience checks, MFA authentication-method enforcement, and six fine-grained roles
 - Telemetry secret redaction and retention across assessments, simulations, events, and alerts
 - Online database backup, integrity verification, restore with pre-restore safety backup, and explicit retention CLI
 - Pytest suite and GitHub Actions matrix for Python 3.11/3.12
@@ -55,6 +56,12 @@ Production mode refuses to start unless authentication is enabled and unique adm
 docker compose up --build -d
 ```
 Open http://127.0.0.1:8000. The service is published on loopback only. See [deployment notes](docs/DEPLOYMENT.md).
+
+## Enterprise identity and RBAC
+
+Production can use either operator-managed static bearer tokens or an OIDC provider. OIDC requires HTTPS JWKS, issuer and audience validation, a role claim containing one of `admin`, `soc_manager`, `analyst`, `responder`, `auditor`, or `viewer`, and an MFA proof in the token's `amr` claim (`mfa`, `otp`, `hwk`, `sms`, or `webauthn`). The identity provider must enforce MFA and issue trustworthy claims. CyberAgent-X does not enroll authenticators or replace the IdP's MFA ceremony.
+
+Set `CYBERAGENT_OIDC_ENABLED=true`, `CYBERAGENT_OIDC_ISSUER`, `CYBERAGENT_OIDC_AUDIENCE`, and `CYBERAGENT_OIDC_JWKS_URL` in a protected deployment environment. Keep `CYBERAGENT_AUTH_ENABLED=true`. See [deployment guide](docs/DEPLOYMENT.md) for role mapping and provider requirements.
 
 ## SOC operations dashboard
 
