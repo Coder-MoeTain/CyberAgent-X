@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
+import httpx
+
 from .agents import Orchestrator
 from .ai import AIAnalysisAgent
 from .config import get_settings
@@ -48,12 +50,20 @@ def main(argv: list[str] | None = None) -> int:
         findings, redaction_count = sanitize_findings(findings)
         orchestrator = Orchestrator()
         settings = get_settings()
-        ai_analysis = AIAnalysisAgent(settings).analyze(
-            [item.model_dump() for item in findings], {}
-        ) if settings.ai_enabled else None
         items, summary = orchestrator.execute(findings)
+        ai_analysis = None
         if settings.ai_enabled:
-            ai_analysis = AIAnalysisAgent(settings).analyze(items, summary)
+            try:
+                ai_analysis = AIAnalysisAgent(settings).analyze(items, summary)
+                events.append({
+                    "event": "ai.analysis.completed" if ai_analysis else "ai.analysis.skipped",
+                    "timestamp": datetime.now(UTC).isoformat(),
+                })
+            except (httpx.HTTPError, ValueError, KeyError, TypeError):
+                events.append({
+                    "event": "ai.analysis.failed",
+                    "timestamp": datetime.now(UTC).isoformat(),
+                })
         assessment_id = str(uuid4())
         events = [
             {"event": "assessment.accepted", "timestamp": datetime.now(UTC).isoformat()},
