@@ -51,6 +51,17 @@ def main(argv: list[str] | None = None) -> int:
         orchestrator = Orchestrator()
         settings = get_settings()
         items, summary = orchestrator.execute(findings)
+        assessment_id = str(uuid4())
+        events = [
+            {"event": "assessment.accepted", "timestamp": datetime.now(UTC).isoformat()},
+            {"event": "local_report.imported", "timestamp": datetime.now(UTC).isoformat()},
+        ]
+        if redaction_count:
+            events.append({
+                "event": "evidence.secrets_redacted",
+                "timestamp": datetime.now(UTC).isoformat(),
+                "count": str(redaction_count),
+            })
         ai_analysis = None
         if settings.ai_enabled:
             try:
@@ -64,18 +75,10 @@ def main(argv: list[str] | None = None) -> int:
                     "event": "ai.analysis.failed",
                     "timestamp": datetime.now(UTC).isoformat(),
                 })
-        assessment_id = str(uuid4())
-        events = [
-            {"event": "assessment.accepted", "timestamp": datetime.now(UTC).isoformat()},
-            {"event": "local_report.imported", "timestamp": datetime.now(UTC).isoformat()},
-            {"event": "assessment.completed", "timestamp": datetime.now(UTC).isoformat()},
-        ]
-        if redaction_count:
-            events.insert(2, {
-                "event": "evidence.secrets_redacted",
-                "timestamp": datetime.now(UTC).isoformat(),
-                "count": str(redaction_count),
-            })
+        events.append({
+            "event": "assessment.completed",
+            "timestamp": datetime.now(UTC).isoformat(),
+        })
         report = AssessmentReport(
             assessment_id=assessment_id,
             project_name=args.project,
