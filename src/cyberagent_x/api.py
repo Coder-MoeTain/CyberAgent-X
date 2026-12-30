@@ -14,6 +14,7 @@ from .ai import AIAnalysisAgent
 from .auth import read_access, write_access
 from .cef import parse_cef_lines
 from .config import get_settings
+from .correlation import CorrelationEngine
 from .detection import TelemetryDetectionEngine
 from .parsers import ImportFormatError, parse_sarif, parse_semgrep, parse_zap
 from .schemas import (
@@ -35,7 +36,7 @@ from .syslog import parse_syslog_lines
 settings = get_settings()
 app = FastAPI(
     title="CyberAgent-X API",
-    version="0.9.0",
+    version="0.10.0",
     description="Authorization-first defensive multi-agent security operations API.",
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None if settings.environment == "production" else "/redoc",
@@ -46,6 +47,7 @@ orchestrator = Orchestrator()
 ai_agent = AIAnalysisAgent(settings)
 simulator = ScenarioSimulator()
 telemetry_detector = TelemetryDetectionEngine()
+correlation_engine = CorrelationEngine()
 DASHBOARD_FILE = Path(__file__).resolve().parent / "web" / "index.html"
 
 
@@ -58,7 +60,7 @@ def dashboard():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "cyberagent-x", "version": "0.9.0"}
+    return {"status": "ok", "service": "cyberagent-x", "version": "0.10.0"}
 
 
 def _run_assessment(request: AssessmentRequest) -> AssessmentReport:
@@ -180,9 +182,16 @@ def ingest_telemetry(request: TelemetryBatchRequest):
         [item.model_dump(mode="json") for item in safe_events]
     )
     accepted = [item for item in safe_events if item.event_id in set(accepted_ids)]
-    alerts = telemetry_detector.detect(accepted)
-    alert_payloads = [item.model_dump(mode="json") for item in alerts]
+    recent = store.recent_telemetry_events(minutes=15)
+    baseline_alerts = telemetry_detector.detect(accepted)
+    baseline_alerts = [item for item in baseline_alerts if item.rule_id != "CX-AUTH-001"]
+    correlated = correlation_engine.correlate(recent)
+    alert_payloads = [item.model_dump(mode="json") for item in baseline_alerts] + correlated
     store.save_telemetry_alerts(alert_payloads)
+    alerts = baseline_alerts + [
+        TelemetryAlert.model_validate({key: value for key, value in item.items() if key != "fingerprint"})
+        for item in correlated
+    ]
     if redaction_count:
         store.record_system_event("telemetry.secrets_redacted", {"count": redaction_count})
     return TelemetryIngestResponse(
