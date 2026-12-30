@@ -48,10 +48,10 @@ def parse_syslog_lines(lines: list[str], source: str) -> list[TelemetryEventInpu
         app = "syslog"
         rfc5424 = _RFC5424.match(rest)
         if rfc5424:
-            version, stamp, host, app, procid, msgid, structured, message = rfc5424.groups()
+            _version, stamp, host, app, _procid, _msgid, _structured, message = rfc5424.groups()
             if stamp != "-":
                 try:
-                    timestamp = datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(UTC).isoformat()
+                    timestamp = datetime.fromisoformat(stamp).astimezone(UTC).isoformat()
                 except ValueError as exc:
                     raise ValueError(f"syslog line {number} has invalid timestamp") from exc
         else:
