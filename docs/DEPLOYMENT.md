@@ -40,6 +40,10 @@ These collectors are reference implementations. Validate event coverage, permiss
 
 Correlation queries persisted events from the last 15 minutes (bounded to 5,000 events per evaluation). Initial rules identify repeated authentication failures for a host/account, account creation followed by privilege escalation on a host, and malware activity combined with a disabled security control. Alert fingerprints reduce duplicate persistence. These starter rules are not a substitute for a tested detection engineering lifecycle: define expected coverage, use representative labeled telemetry, measure precision/recall and alert volume, version rule packs, and require analyst approval for response actions. No automatic containment is performed.
 
+## Incident case management and evidence
+
+Incidents are created from known alert records and enforce a controlled status flow: open, triaged, in progress, contained, resolved, and closed. Resolution requires an analyst summary. Assignment and status changes create activity records. Evidence records are bounded to 100 KB, redacted for common secrets, and stored with a SHA-256 digest. The digest is an integrity aid, not a digital signature or chain-of-custody attestation. Restrict evidence access, encrypt database volumes and backups, synchronize system clocks, and define legal hold/retention procedures before storing regulated or sensitive evidence. This version does not yet provide immutable WORM storage, external timestamping, evidence export signing, or per-field access controls.
+
 ## Network and TLS
 Place the service behind a maintained TLS reverse proxy, restrict inbound access by firewall/VPN, and keep the application port private. Do not expose Uvicorn directly to the public internet. Configure proxy request-size/time limits and trusted proxy behavior deliberately. Keep the dashboard private because it can display sensitive findings.
 
