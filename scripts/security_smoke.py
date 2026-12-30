@@ -2,8 +2,8 @@
 import argparse
 import json
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 
 def fetch(url: str, token: str | None, timeout: float):
