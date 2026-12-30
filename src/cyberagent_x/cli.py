@@ -67,6 +67,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         if args.command == "db-backup":
+            if not args.database.is_file():
+                raise FileNotFoundError(f"Database file not found: {args.database}")
             store = Store(str(args.database))
             try:
                 result = store.backup(str(args.output))
@@ -90,6 +92,8 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps({"pre_restore_backup": safety_backup, "restored_database": result}, indent=2))
             return 0
         if args.command == "db-prune":
+            if not args.database.is_file():
+                raise FileNotFoundError(f"Database file not found: {args.database}")
             if not args.confirm:
                 print("Refusing retention deletion: pass --confirm after reviewing the backup.", file=sys.stderr)
                 return 2
