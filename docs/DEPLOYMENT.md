@@ -36,6 +36,10 @@ The Windows Event Log forwarder is a PowerShell example for approved Windows hos
 
 These collectors are reference implementations. Validate event coverage, permissions, TLS trust, clock synchronization, retry/backpressure, and duplicate behavior in a staging environment before production use.
 
+## Correlation rules and tuning
+
+Correlation queries persisted events from the last 15 minutes (bounded to 5,000 events per evaluation). Initial rules identify repeated authentication failures for a host/account, account creation followed by privilege escalation on a host, and malware activity combined with a disabled security control. Alert fingerprints reduce duplicate persistence. These starter rules are not a substitute for a tested detection engineering lifecycle: define expected coverage, use representative labeled telemetry, measure precision/recall and alert volume, version rule packs, and require analyst approval for response actions. No automatic containment is performed.
+
 ## Network and TLS
 Place the service behind a maintained TLS reverse proxy, restrict inbound access by firewall/VPN, and keep the application port private. Do not expose Uvicorn directly to the public internet. Configure proxy request-size/time limits and trusted proxy behavior deliberately. Keep the dashboard private because it can display sensitive findings.
 
