@@ -2,7 +2,7 @@
 import argparse
 import json
 import ssl
-from socketserver import ThreadingTCPServer, StreamRequestHandler
+from socketserver import StreamRequestHandler, ThreadingTCPServer
 from urllib.request import Request, urlopen
 
 
@@ -36,7 +36,7 @@ class RelayHandler(StreamRequestHandler):
         try:
             with urlopen(request, timeout=10, context=ssl.create_default_context()) as response:
                 self.wfile.write((str(response.status) + "\n").encode())
-        except Exception:
+        except (OSError, ValueError):
             self.wfile.write(b"upstream-error\n")
 
 
