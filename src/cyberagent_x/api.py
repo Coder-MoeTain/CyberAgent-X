@@ -85,13 +85,7 @@ def dashboard():
 @app.middleware("http")
 async def observe_http_requests(request, call_next):
     started = perf_counter()
-    try:
-        response = await call_next(request)
-    except Exception:
-        route = getattr(request.scope.get("route"), "path", "unmatched")
-        HTTP_REQUESTS.labels(request.method, route, "500").inc()
-        HTTP_LATENCY.labels(request.method, route).observe(perf_counter() - started)
-        raise
+    response = await call_next(request)
     route = getattr(request.scope.get("route"), "path", "unmatched")
     if route != "/metrics":
         HTTP_REQUESTS.labels(request.method, route, str(response.status_code)).inc()
