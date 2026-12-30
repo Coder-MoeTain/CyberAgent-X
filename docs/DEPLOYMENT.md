@@ -54,6 +54,24 @@ The dashboard is served by the API and uses bearer authentication. The token is 
 
 The alert queue and case list poll on manual refresh; this release does not yet provide WebSocket push, alert acknowledgement/assignment controls at field granularity, or a dedicated evidence download viewer. Treat the dashboard as an analyst workflow starter, not a complete SOC console.
 
+## OIDC SSO, MFA, and fine-grained RBAC
+
+For enterprise SSO, configure the identity provider to issue signed access tokens for the CyberAgent-X API audience. Enable OIDC and provide the exact issuer, audience, and HTTPS JWKS endpoint:
+
+```bash
+CYBERAGENT_AUTH_ENABLED=true
+CYBERAGENT_OIDC_ENABLED=true
+CYBERAGENT_OIDC_ISSUER=https://identity.example.org/
+CYBERAGENT_OIDC_AUDIENCE=cyberagent-x
+CYBERAGENT_OIDC_JWKS_URL=https://identity.example.org/.well-known/jwks.json
+CYBERAGENT_OIDC_ROLE_CLAIM=roles
+CYBERAGENT_OIDC_REQUIRE_MFA=true
+```
+
+The service verifies the JWT signature using the provider JWKS, issuer, audience, expiry, issue time, and subject. It rejects tokens without an MFA method in `amr` (`mfa`, `otp`, `hwk`, `sms`, or `webauthn`). Configure the IdP to enforce MFA and protect role assignment; the API only validates the claims and does not perform authenticator enrollment, TOTP challenge, or recovery-code handling.
+
+Supported role claims are `admin`, `soc_manager`, `analyst`, `responder`, `auditor`, and `viewer`. Admin has full access; SOC manager/analyst/responder can perform operational writes; auditor/viewer are read-only. This is coarse role-based API authorization, not yet resource/tenant/field-level ABAC. Validate role claim format and MFA claim behavior with your actual IdP before enabling production. Do not trust unverified custom claims or use ID tokens where the provider's access-token profile is required.
+
 ## Network and TLS
 Place the service behind a maintained TLS reverse proxy, restrict inbound access by firewall/VPN, and keep the application port private. Do not expose Uvicorn directly to the public internet. Configure proxy request-size/time limits and trusted proxy behavior deliberately. Keep the dashboard private because it can display sensitive findings.
 
