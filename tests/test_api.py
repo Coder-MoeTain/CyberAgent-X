@@ -1,4 +1,5 @@
 from fastapi.testclient import TestClient
+
 from cyberagent_x.api import app
 
 client = TestClient(app)
@@ -22,8 +23,8 @@ def test_assessment_pipeline_and_persistence():
             "confidence": 0.9,
             "source": "fixture",
             "evidence": "A local fixture contains a string-built SQL query.",
-            "file_path": "app/db.py"
-        }]
+            "file_path": "app/db.py",
+        }],
     }
     response = client.post("/api/v1/assessments", json=payload)
     assert response.status_code == 201
@@ -49,8 +50,8 @@ def test_invalid_path_is_rejected():
         "findings": [{
             "id": "F-1", "title": "Bad path", "severity": "low",
             "confidence": 0.5, "source": "test", "evidence": "fixture",
-            "file_path": "../../etc/passwd"
-        }]
+            "file_path": "../../etc/passwd",
+        }],
     }
     response = client.post("/api/v1/assessments", json=payload)
     assert response.status_code == 422
@@ -59,3 +60,9 @@ def test_invalid_path_is_rejected():
 def test_unknown_assessment_returns_404():
     response = client.get("/api/v1/assessments/not-a-real-id")
     assert response.status_code == 404
+
+
+def test_assessment_list_endpoint():
+    response = client.get("/api/v1/assessments?limit=10")
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)

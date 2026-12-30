@@ -1,15 +1,17 @@
 """FastAPI application."""
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
-from fastapi import FastAPI, HTTPException
-from .config import get_settings
-from .schemas import AssessmentRequest, AssessmentReport
-from .storage import Store
+
+from fastapi import FastAPI, HTTPException, Query
+
 from .agents import Orchestrator
+from .config import get_settings
+from .schemas import AssessmentReport, AssessmentRequest
+from .storage import Store
 
 app = FastAPI(
     title="CyberAgent-X API",
-    version="0.1.0",
+    version="0.2.0",
     description="Authorization-first defensive multi-agent security assessment API.",
 )
 settings = get_settings()
@@ -19,7 +21,7 @@ orchestrator = Orchestrator()
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "cyberagent-x", "version": "0.1.0"}
+    return {"status": "ok", "service": "cyberagent-x", "version": "0.2.0"}
 
 
 @app.post("/api/v1/assessments", response_model=AssessmentReport, status_code=201)
@@ -31,11 +33,13 @@ def create_assessment(request: AssessmentRequest):
 
     assessment_id = str(uuid4())
     audit_events = [
-        {"event": "assessment.accepted", "timestamp": datetime.now(timezone.utc).isoformat()},
-        {"event": "evidence.analysis.started", "timestamp": datetime.now(timezone.utc).isoformat()},
+        {"event": "assessment.accepted", "timestamp": datetime.now(UTC).isoformat()},
+        {"event": "evidence.analysis.started", "timestamp": datetime.now(UTC).isoformat()},
     ]
     items, summary = orchestrator.execute(request.findings)
-    audit_events.append({"event": "assessment.completed", "timestamp": datetime.now(timezone.utc).isoformat()})
+    audit_events.append(
+        {"event": "assessment.completed", "timestamp": datetime.now(UTC).isoformat()}
+    )
     report = AssessmentReport(
         assessment_id=assessment_id,
         project_name=request.project_name,
@@ -50,6 +54,11 @@ def create_assessment(request: AssessmentRequest):
     store.save_report(assessment_id, request.project_name, report.model_dump())
     store.add_audit(assessment_id, "assessment.completed", {"finding_count": len(items)})
     return report
+
+
+@app.get("/api/v1/assessments", response_model=list[AssessmentReport])
+def list_assessments(limit: int = Query(default=20, ge=1, le=100)):
+    return store.list_reports(limit)
 
 
 @app.get("/api/v1/assessments/{assessment_id}", response_model=AssessmentReport)

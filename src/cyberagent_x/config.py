@@ -1,6 +1,7 @@
 """Application settings."""
-from functools import lru_cache
 import os
+from functools import lru_cache
+
 from pydantic import BaseModel, Field
 
 

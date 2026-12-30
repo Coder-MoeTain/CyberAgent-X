@@ -1,7 +1,7 @@
 """Validated API and agent data contracts."""
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Severity = Literal["critical", "high", "medium", "low", "info"]
 
@@ -27,8 +27,10 @@ class FindingInput(BaseModel):
     @field_validator("file_path")
     @classmethod
     def reject_absolute_or_traversal_path(cls, value: str | None) -> str | None:
-        if value and (value.startswith(("/", "\\")) or ".." in value.replace("\\", "/").split("/")):
-            raise ValueError("file_path must be a relative path without traversal")
+        if value:
+            normalized = value.replace("\\", "/")
+            if normalized.startswith("/") or ".." in normalized.split("/"):
+                raise ValueError("file_path must be a relative path without traversal")
         return value
 
 

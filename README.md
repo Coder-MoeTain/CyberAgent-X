@@ -1,81 +1,79 @@
 # CyberAgent-X
 Autonomous Multi-Agent Cybersecurity Research Platform
 
-CyberAgent-X is a defensive, authorization-first platform for controlled security assessment. It coordinates agents that inspect supplied source code and structured evidence, correlate findings, prioritize risk, and produce auditable reports.
+CyberAgent-X is an authorization-first defensive assessment platform. It imports **locally exported** Semgrep JSON, CodeQL SARIF, and OWASP ZAP JSON evidence, normalizes findings, maps selected CWE identifiers to contextual threat references, calculates transparent risk scores, and generates remediation reports.
 
-> **Safety boundary:** This project does not implement exploitation, credential theft, persistence, evasion, malware execution, internet-wide scanning, or autonomous actions against third-party systems. Inputs are local source/evidence files and explicitly configured lab assets. Any active validation must be separately implemented behind an allowlisted lab adapter, explicit operator approval, strict request budgets, and a stop control.
+## Safety boundary
+The application does not exploit targets, execute imported code, generate malware, steal credentials, evade detection, persist on systems, exfiltrate data, or scan arbitrary networks. Scanner execution is performed separately by the operator in an authorized environment; CyberAgent-X imports the resulting report files. ZAP reports should come from passive or explicitly authorized isolated-lab assessments.
 
-## Current implementation
-- FastAPI service with health and assessment endpoints
-- Deterministic multi-agent pipeline: intake, static finding normalization, threat mapping, risk scoring, defensive recommendations, report
-- Input validation and local-only source ingestion
-- SQLite persistence for assessment records
-- Audit events and stable JSON responses
-- Pytest coverage and GitHub Actions CI
-- Docker and local development instructions
+## Features in v0.2.0
+- FastAPI API: health, create assessment, list assessments, retrieve assessment
+- Deterministic multi-agent pipeline: intake, threat mapping, risk, response, reporting
+- Local scanner report import: Semgrep JSON, CodeQL SARIF, OWASP ZAP JSON
+- CLI for repeatable report ingestion and JSON export
+- SQLite persistence and audit events
+- Input validation, bounded report size, path traversal rejection
+- Pytest suite and GitHub Actions matrix for Python 3.11/3.12
 
 ## Quick start
 Requires Python 3.11+.
 
 ```bash
-python -m venv .venv
-# macOS/Linux
+git clone https://github.com/Coder-MoeTain/CyberAgent-X.git
+cd CyberAgent-X
+python3 -m venv .venv
 source .venv/bin/activate
-# Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
+```
+
+Start API:
+```bash
 uvicorn cyberagent_x.api:app --reload
 ```
+Open http://127.0.0.1:8000/docs.
 
-Open http://127.0.0.1:8000/docs and call `POST /api/v1/assessments`.
+## Import scanner output
+Run the scanner separately against your authorized codebase and export its JSON/SARIF output. Then import the file:
 
-Run tests:
 ```bash
-pytest
+cyberagent-x ingest --project my-app --format semgrep --input semgrep.json --authorized
+cyberagent-x ingest --project my-app --format sarif --input codeql.sarif --output reports/codeql.json --authorized
+cyberagent-x ingest --project my-lab --format zap --input zap.json --scope-mode evidence_only --authorized
 ```
 
-Run lint:
-```bash
-ruff check .
-```
+Supported formats:
+- **Semgrep:** JSON output containing `results`
+- **CodeQL:** SARIF 2.x output containing `runs` and `results`
+- **OWASP ZAP:** JSON report containing `site[].alerts[].instances[]`
 
-## API example
+The CLI creates a JSON report and stores the assessment in SQLite. It never starts a scanner or sends traffic to a target.
+
+## API
+- `GET /health`
+- `POST /api/v1/assessments`
+- `GET /api/v1/assessments?limit=20`
+- `GET /api/v1/assessments/{assessment_id}`
+
+Example:
 ```bash
 curl -X POST http://127.0.0.1:8000/api/v1/assessments \
   -H 'Content-Type: application/json' \
-  -d '{"project_name":"demo-lab","scope":{"mode":"source_only","authorized":true},"findings":[{"id":"F-001","title":"Potential SQL injection","cwe":"CWE-89","severity":"high","confidence":0.91,"source":"semgrep","evidence":"Parameterized query is not used in a local fixture."}]}'
+  -d '{"project_name":"demo","scope":{"mode":"evidence_only","authorized":true},"findings":[]}'
 ```
 
-## Architecture
-```text
-Operator
-  | (authorized scope + supplied evidence)
-  v
-FastAPI + Orchestrator
-  |-- Intake Agent: validate scope and evidence
-  |-- Analysis Agent: normalize supplied static findings
-  |-- Threat Intel Agent: map supported CWE / ATT&CK references
-  |-- Risk Agent: reproducible risk score
-  |-- Response Agent: defensive remediation guidance
-  |-- Reporting Agent: evidence-backed JSON report
-  v
-SQLite + Audit Log + API
+## Verification
+```bash
+ruff check .
+pytest
 ```
+GitHub Actions runs the same checks on Python 3.11 and 3.12. Check the Actions tab for the authoritative CI result.
 
-Agents are deterministic in this initial release. LLM integration is intentionally not enabled until prompt-injection boundaries, data handling, evaluation sets, and provider configuration are designed and tested.
+## Architecture and operations
+- [Architecture](docs/ARCHITECTURE.md)
+- [Roadmap and acceptance gates](docs/ROADMAP.md)
+- [Threat model](docs/THREAT_MODEL.md)
+- [Development guide](docs/DEVELOPMENT.md)
+- [Agent contracts](docs/AGENT_CONTRACTS.md)
+- [Scanner import guide](docs/SCANNER_IMPORTS.md)
 
-## Milestones and gates
-| Milestone | Deliverable | Exit gate |
-|---|---|---|
-| M1 Foundation | API, config, persistence, CI | Unit tests + API smoke tests pass |
-| M2 First agent | Intake and finding normalization | Valid/invalid inputs tested |
-| M3 Multi-agent | Threat, risk, response, report agents | End-to-end assessment test passes |
-| M4 Lab validation | Evidence-only lab fixtures and optional isolated adapter design | Safety tests and reproducible evidence |
-| M5 Release candidate | Docs, container, CI, auditability | Full suite, lint, clean install |
-
-A milestone is **not complete** until its exit gate has been executed and recorded. This repository's first commit is a working foundation, not a claim that all five milestones are finished.
-
-## Project layout
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md), and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
-
-## License
-Apache-2.0. See [LICENSE](LICENSE).
+This is a research and lab platform, not a production SOC product. Production use requires authentication, RBAC, secrets redaction, migrations, monitoring, retention controls, and a security review.
