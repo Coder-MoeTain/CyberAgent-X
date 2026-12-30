@@ -48,6 +48,12 @@ Incidents are created from known alert records and enforce a controlled status f
 
 STIX 2.1 bundles are imported through the authenticated API. The initial parser accepts IPv4, domain, and SHA-256 file indicators and extracts MITRE ATT&CK technique IDs from explicit STIX `indicates` relationships. It does not infer a technique mapping from an IOC alone. Import only feeds with known provenance; review publisher identity, indicator confidence, valid time, expiry, and licensing. The current integration is not a TAXII client and does not automatically retrieve or update feeds. IOC matching is an analyst-triggered bounded evaluation over recent telemetry; it does not automatically block network traffic or isolate endpoints.
 
+## SOC dashboard operations
+
+The dashboard is served by the API and uses bearer authentication. The token is held in page memory and is not written to browser local/session storage. Use a viewer token for read-only monitoring and an analyst/admin token for incident creation and updates. Do not share analyst tokens or use a shared browser profile for privileged operations. The initial static-token role model does not provide per-person attribution; configure an identity provider before multi-analyst production use.
+
+The alert queue and case list poll on manual refresh; this release does not yet provide WebSocket push, alert acknowledgement/assignment controls at field granularity, or a dedicated evidence download viewer. Treat the dashboard as an analyst workflow starter, not a complete SOC console.
+
 ## Network and TLS
 Place the service behind a maintained TLS reverse proxy, restrict inbound access by firewall/VPN, and keep the application port private. Do not expose Uvicorn directly to the public internet. Configure proxy request-size/time limits and trusted proxy behavior deliberately. Keep the dashboard private because it can display sensitive findings.
 
