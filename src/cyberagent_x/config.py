@@ -13,6 +13,12 @@ class Settings(BaseModel):
     environment: str = "development"
     auth_enabled: bool = False
     api_tokens: dict[str, str] = Field(default_factory=dict)
+    oidc_enabled: bool = False
+    oidc_issuer: str = ""
+    oidc_audience: str = ""
+    oidc_jwks_url: str = ""
+    oidc_role_claim: str = "roles"
+    oidc_require_mfa: bool = True
     ai_enabled: bool = False
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:7b"
@@ -31,12 +37,20 @@ class Settings(BaseModel):
         if self.environment == "production":
             if not self.auth_enabled:
                 raise ValueError("Production requires CYBERAGENT_AUTH_ENABLED=true.")
-            if not {"admin", "analyst", "viewer"}.issubset(self.api_tokens):
-                raise ValueError("Production requires distinct admin, analyst, and viewer API tokens.")
-            if len(set(self.api_tokens.values())) != len(self.api_tokens):
-                raise ValueError("Each production role must use a unique API token.")
-            if any(len(token) < 32 for token in self.api_tokens.values()):
-                raise ValueError("Production API tokens must contain at least 32 characters.")
+            if self.oidc_enabled:
+                if not self.oidc_issuer or not self.oidc_audience or not self.oidc_jwks_url:
+                    raise ValueError("Production OIDC requires issuer, audience, and JWKS URL.")
+                if urlparse(self.oidc_jwks_url).scheme != "https":
+                    raise ValueError("Production OIDC JWKS URL must use HTTPS.")
+                if not self.oidc_require_mfa:
+                    raise ValueError("Production OIDC must require an MFA-authenticated token.")
+            else:
+                if not {"admin", "analyst", "viewer"}.issubset(self.api_tokens):
+                    raise ValueError("Production requires distinct admin, analyst, and viewer API tokens.")
+                if len(set(self.api_tokens.values())) != len(self.api_tokens):
+                    raise ValueError("Each production role must use a unique API token.")
+                if any(len(token) < 32 for token in self.api_tokens.values()):
+                    raise ValueError("Production API tokens must contain at least 32 characters.")
         return self
 
 
@@ -61,6 +75,12 @@ def get_settings() -> Settings:
         environment=os.getenv("CYBERAGENT_ENVIRONMENT", "development").lower(),
         auth_enabled=os.getenv("CYBERAGENT_AUTH_ENABLED", "false").lower() == "true",
         api_tokens=_parse_tokens(os.getenv("CYBERAGENT_API_TOKENS", "")),
+        oidc_enabled=os.getenv("CYBERAGENT_OIDC_ENABLED", "false").lower() == "true",
+        oidc_issuer=os.getenv("CYBERAGENT_OIDC_ISSUER", ""),
+        oidc_audience=os.getenv("CYBERAGENT_OIDC_AUDIENCE", ""),
+        oidc_jwks_url=os.getenv("CYBERAGENT_OIDC_JWKS_URL", ""),
+        oidc_role_claim=os.getenv("CYBERAGENT_OIDC_ROLE_CLAIM", "roles"),
+        oidc_require_mfa=os.getenv("CYBERAGENT_OIDC_REQUIRE_MFA", "true").lower() == "true",
         ai_enabled=os.getenv("CYBERAGENT_AI_ENABLED", "false").lower() == "true",
         ollama_base_url=os.getenv("CYBERAGENT_OLLAMA_BASE_URL", "http://127.0.0.1:11434"),
         ollama_model=os.getenv("CYBERAGENT_OLLAMA_MODEL", "qwen2.5:7b"),
