@@ -29,6 +29,13 @@ uvicorn cyberagent_x.api:app --reload
 ```
 Open http://127.0.0.1:8000 for the dashboard or http://127.0.0.1:8000/docs for API docs.
 
+## Run with Docker Compose
+
+```bash
+docker compose up --build -d
+```
+Open http://127.0.0.1:8000. The service is published on loopback only. See [deployment notes](docs/DEPLOYMENT.md).
+
 ## Import scanner output with CLI
 ```bash
 cyberagent-x ingest --project my-app --format semgrep --input semgrep.json --authorized
@@ -47,6 +54,7 @@ API endpoints:
 - `POST /api/v1/imports/zap`
 - `GET /api/v1/assessments?limit=20`
 - `GET /api/v1/assessments/{assessment_id}`
+- `GET /api/v1/assessments/{assessment_id}/export`
 
 ## Example
 Use a bundled fixture:

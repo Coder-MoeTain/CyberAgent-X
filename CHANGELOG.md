@@ -1,10 +1,11 @@
 # Changelog
 
-## 0.3.0 — Local dashboard and API scanner imports
-- Added a lightweight browser dashboard for local scanner report import and review.
+## 0.3.0 — Dashboard, API imports, and report export
+- Added a local browser dashboard for scanner report import and review.
 - Added API import endpoints for Semgrep JSON, CodeQL SARIF, and ZAP JSON.
-- Centralized assessment execution and authorization checks.
-- Added assessment list and report review support.
+- Added downloadable JSON assessment reports.
+- Added Docker Compose deployment with loopback-only port publishing.
+- Hardened scanner report parsing and agent configuration.
 
 ## 0.2.0 — Scanner import and CLI
 - Added local Semgrep JSON, CodeQL SARIF, and OWASP ZAP JSON import adapters.

@@ -40,6 +40,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         findings = load_findings(args.input, args.format)
+        if len(findings) > 500:
+            raise ImportFormatError("Report contains more than 500 findings; split the report before importing.")
         orchestrator = Orchestrator()
         items, summary = orchestrator.execute(findings)
         assessment_id = str(uuid4())
