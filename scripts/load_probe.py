@@ -5,8 +5,8 @@ import statistics
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.error import URLError
-from urllib.request import Request, urlopen
 from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 
 def main():
