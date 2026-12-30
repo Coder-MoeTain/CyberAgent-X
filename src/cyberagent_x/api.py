@@ -19,12 +19,15 @@ from .security import sanitize_findings, sanitize_simulation_events
 from .simulation import ScenarioSimulator
 from .storage import Store
 
+settings = get_settings()
 app = FastAPI(
     title="CyberAgent-X API",
     version="0.5.0",
     description="Authorization-first defensive multi-agent security operations API.",
+    docs_url=None if settings.environment == "production" else "/docs",
+    redoc_url=None if settings.environment == "production" else "/redoc",
+    openapi_url=None if settings.environment == "production" else "/openapi.json",
 )
-settings = get_settings()
 store = Store(settings.database_path)
 orchestrator = Orchestrator()
 ai_agent = AIAnalysisAgent(settings)
