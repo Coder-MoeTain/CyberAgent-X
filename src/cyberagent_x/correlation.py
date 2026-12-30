@@ -38,7 +38,7 @@ class CorrelationEngine:
             "fingerprint": fingerprint,
         }
 
-    def correlate(self, events: list[dict]) -> list[dict]:
+    def correlate(self, events: list[dict], new_event_ids: set[str] | None = None) -> list[dict]:
         alerts = []
         auth_groups = defaultdict(list)
         by_host = defaultdict(list)
@@ -48,6 +48,8 @@ class CorrelationEngine:
                 auth_groups[(event["host"], event.get("actor"))].append(event)
 
         for (host, actor), group in auth_groups.items():
+            if new_event_ids is not None and not any(event["event_id"] in new_event_ids for event in group):
+                continue
             if len(group) >= self.auth_failure_threshold:
                 alerts.append(self._alert(
                     "CX-AUTH-001", "Correlated authentication failure burst", "high",
@@ -57,6 +59,8 @@ class CorrelationEngine:
                 ))
 
         for host, group in by_host.items():
+            if new_event_ids is not None and not any(event["event_id"] in new_event_ids for event in group):
+                continue
             account = [e for e in group if e["event_type"] == "account_created"]
             privilege = [e for e in group if e["event_type"] == "privilege_escalation"]
             if account and privilege:
