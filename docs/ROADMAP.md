@@ -5,7 +5,8 @@
 - [x] Explicit authorization gate
 - [x] CI workflow defined
 - [x] CI lint defect identified from first run; remediation committed in v0.2.0
-- [ ] Green CI run on latest commit
+- [x] Green CI run on commit 55c7ccdd (Python 3.11/3.12); later commits continue through CI
+- [ ] Green CI run for the current release candidate
 
 ## M2 — First functional agents and scanner imports
 - [x] Intake, threat mapping, risk, response, reporting agents
@@ -14,7 +15,8 @@
 - [x] OWASP ZAP JSON importer
 - [x] CLI report ingestion and JSON export
 - [x] Parser and CLI tests
-- [ ] Verify full test matrix on latest commit
+- [x] Initial parser and CLI integration tests are green on commit 55c7ccdd
+- [ ] Verify the expanded suite, AI fallback tests, wheel packaging, and Docker build on latest commit
 
 ## M3 — Multi-agent integration
 - [x] Sequential orchestration and evidence-backed report

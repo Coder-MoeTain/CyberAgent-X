@@ -82,7 +82,7 @@ cyberagent-x ingest --project cyberagent-demo --format semgrep --input examples/
 ruff check .
 pytest
 ```
-GitHub Actions runs the same checks on Python 3.11 and 3.12. Check Actions for the latest commit's authoritative result.
+GitHub Actions runs lint and tests on Python 3.11 and 3.12, builds a wheel, verifies the packaged dashboard asset, and builds the Docker image. Check Actions for the latest commit's authoritative result.
 
 ## Documentation
 - [Architecture](docs/ARCHITECTURE.md)
